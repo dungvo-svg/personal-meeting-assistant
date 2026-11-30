@@ -12,6 +12,7 @@ import { connect } from './connect.js';
 import { ackOf, foldRuns, isHallucination, micLabel, readingLines, wrapLine } from './text.js';
 import { captionLine, captionSpeakersOf, captionsDuring, lineTimes, loadNames, meetCaptions, saveName, screenEvents, screenLine, screenStatus, speakersOf, startWatcher, stopWatcher, type CaptionLine } from './screen.js';
 import { lineSpeakers, repickByCaption, repickBySpeaker, type ParticipantLike } from './speakers.js';
+import { meetJoin } from './meet.js';
 
 const USAGE = `pma — trợ lý họp chạy trên máy
   pma start [--title T] [--agenda TEXT | --agenda-file F] [--link ZOOM_HOẶC_MEET_URL] [--languages vi,lo,th] [--me "Tên tôi"] [--at HH:MM] [--purpose thong-bao|huong-dan|giao-viec|ban-quyet-dinh] [--hotwords] [--participants p.json]
@@ -587,6 +588,16 @@ async function main() {
       return saved('bản dịch', await attach('translate', { ...session, items, ...(flags.key ? { idempotencyKey: flags.key } : {}) }), { chars: lines.reduce((n, item) => n + String(item?.text ?? '').length, 0), sourceIds: lines.map(item => item?.sourceId).filter(Number.isInteger) });
     }
     case 'status': return out(await inspect());
+    case 'meet': {
+      // Join a Google Meet call in the owner's work profile: mic and camera off, join, captions on, tab in front (tools/meet_join.ps1).
+      if (positional[0] !== 'join' || !positional[1]) { console.log('pma meet join "<link Meet>" [--account <đầu email công việc> | --profile "<thư mục hồ sơ Chrome>"] [--timeout 180]'); return; }
+      const r = await meetJoin(ROOT, dataDir, positional[1], { profile: flags.profile, account: flags.account, ...(flags.timeout ? { timeout: Number(flags.timeout) } : {}) });
+      const line = r.ok
+        ? `SẴN SÀNG: đã vào phòng ${r.code}; micrô ${r.micOff ? 'TẮT' : 'KHÔNG TẮT ĐƯỢC — báo người dùng'}; phụ đề ${r.captions ? 'BẬT' : 'CHƯA BẬT — bật CC bằng tay'}; tab Meet ${r.front ? 'đang hiện' : 'chưa hiện'}`
+        : r.error === 'DENIED' ? 'KHÔNG VÀO ĐƯỢC: người tổ chức từ chối cho vào' : r.error === 'TIMEOUT' ? `CHƯA VÀO ĐƯỢC sau thời gian chờ${r.waitingHost ? ': vẫn đang chờ người tổ chức cho vào' : r.joinPressed ? '' : ': chưa bấm được nút tham gia'}` : 'LỖI: ' + r.error;
+      process.exitCode = r.ok ? 0 : 1;
+      return out({ ...r, line });
+    }
     case 'screen': {
       // The screen watcher of the open meeting (Zoom window, read only): who shares, who Zoom outlines as speaking, frames.
       const action = positional[0] || 'status';

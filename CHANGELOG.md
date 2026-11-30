@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.13.14 — 30/11/2026 (công cụ tự vào Google Meet)
+
+Chủ dự án 30/11: các thao tác Chrome lúc chuẩn bị (bấm tham gia, bật phụ đề…) là việc của công cụ, không để người làm.
+
+- `pma meet join "<link>"` (`src/meet.ts`, `tools/meet_join.ps1`, Windows UI Automation trên hồ sơ Chrome của chủ máy): mở link trong hồ sơ công việc (chọn một lần bằng `--account`/`--profile`, nhớ trong thư mục dữ liệu), tắt micrô và máy ảnh trước khi vào, bấm "Tham gia ngay"/"Yêu cầu tham gia" (kể cả "… mà không dùng camera") chỉ khi micrô đang tắt, báo khi đang chờ chủ phòng hoặc bị từ chối, đóng thông báo Meet về máy ảnh/micrô, bật phụ đề (qua menu "Phụ đề và bản dịch" của Meet 2026), giữ tab Meet hiện, rồi báo `SẴN SÀNG`.
+- Không bao giờ bật micrô/máy ảnh, nói, chat, ghi hình, mời người, rời cuộc gọi. Mỗi nút bật/tắt bấm cách nhau ít nhất 4 giây và đọc lại trang sau mỗi lần bấm.
+- Chạy thử thật trong một phòng Meet thử (chỉ chủ máy): lần đầu nút "Đóng" của cửa sổ Chrome bị bấm nhầm (đóng cửa sổ) → từ nay chỉ tìm nút trong trang Meet; Meet tạo phòng mới vào thẳng với micrô bật → lệnh tắt micrô cả khi đã trong cuộc gọi.
+- `guide/hop.md`: Meet dùng `pma meet join` thay cho nhắc người dùng bấm tham gia và bật CC.
+
 ## 0.13.13 — 30/11/2026 (tên Lào người Việt đọc theo âm Việt)
 
 Chủ dự án 30/11: tên riêng tiếng Lào (bệnh viện, địa danh, người, biệt danh) do người Việt nói theo âm Việt nên máy nghe ra chữ Việt khác nhau mỗi lần; danh sách cách nghe sai không đủ.
