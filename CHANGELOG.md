@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.13.12 — 30/11/2026 (biên bản cho người đọc, không mã nội bộ)
+
+Chủ dự án 30/11: SUMMARY và TASKS gắn nhiều mã nội bộ; bản cho người dự và nhiều người đọc cần gọn, nhìn như biên bản chung, bỏ ghi chú nội bộ và khoá đối chiếu của App.
+
+- `pma minutes --file - --receipt … --base …` lưu `BIEN-BAN.md` cạnh SUMMARY/TASKS (có số bản như các báo cáo khác; `status` có `revisions.minutes`).
+- Lệnh từ chối biên bản còn mã nội bộ: số dòng `#123`, mã mục bức tranh (`T3`, `D1`…; "Q4/2026" là chữ thường), `(nghe: …)`, biên nhận `rcpt-…`, `[×N]`, `⚠`.
+- `guide/hop.md`: bước viết biên bản sau SUMMARY/TASKS: khung tóm tắt · quyết định · bảng Người | Việc | Hạn · lịch · câu hỏi mở; tên Lào ghi đúng, tên chưa chắc gom một dòng; không ghi lời mic tắt và ghi chú kỹ thuật.
+
 ## 0.13.11 — 26/11/2026 (nhãn giao diện Meet không còn lọt vào phụ đề; chọn tiếng Việt theo phụ đề Meet cùng giờ)
 
 Họp thật 26/11: (1) nhãn ô video Meet ("Người tổ chức cuộc họp", "Huy hiệu khách truy cập") và nhãn bị cắt ("Bảng điều khiển bên") hiện thành `PHỤ ĐỀ MEET` của người trong ô; (2) một câu tiếng Việt của người nói cả hai thứ tiếng bị xếp vào tiếng Lào, trong khi phụ đề Meet cùng lúc ghi đúng câu tiếng Việt đó.

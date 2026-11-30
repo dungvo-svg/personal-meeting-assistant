@@ -136,6 +136,15 @@ const TAKEOVER_FILE = 'takeover.json';
 const REPLAY_MAX_SECONDS = 86400;
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 export { PICTURE_KEY };
+// Marks that belong to the owner's own reports, not to minutes for every reader: line ids, picture item codes, ASR spellings,
+// context receipts, the "[×N]" of a loop, the reading flags.
+export function internalMarks(text: string): string[] {
+  const found = new Set<string>();
+  for (const pattern of [/#\d{2,}/g, /\b[DTFQN]\d{1,3}\b(?![/-])/g, /\(nghe:[^)]*\)/g, /rcpt-[0-9a-f]+/g, /\[×\d+\]/g, /⚠/g, /sửa theo bảng tên/g])
+    for (const m of text.matchAll(pattern)) found.add(m[0]);
+  return [...found];
+}
+
 export class MeetingRuntime extends EventEmitter {
   db: DatabaseSync;
   session: any = null;
@@ -1703,6 +1712,16 @@ export class MeetingRuntime extends EventEmitter {
     markdown = markdown.trim(); if (!markdown || markdown.length > 40000) throw new Error('INVALID_SUMMARY');
     const lines = [...this.header(session, 'Tóm tắt cuộc họp'), '> Trợ lý AI tóm tắt từ RAW transcript chưa xác minh, nguồn #' + ids.join(', #') + '. Không phải biên bản đã được duyệt.', '', markdown];
     return this.saveReport(id, 'summary', 'SUMMARY.md', lines.join('\n') + '\n', ids, base);
+  }
+  // The minutes for everyone who reads them (0.13.12, owner 30/11): SUMMARY and TASKS keep the line ids and the checks for the owner and
+  // the App; the minutes are what the room and other readers get, in plain words, without them. Marks of internal use are refused, so
+  // the minutes never carry what only the owner's checks need: line ids (#8172), picture item codes (T3, D1), "(nghe: …)", receipts.
+  saveMinutes(id: string, markdown: string, base?: number) {
+    this.sessionRow(id);
+    markdown = markdown.trim(); if (!markdown || markdown.length > 40000) throw new Error('INVALID_MINUTES');
+    const marks = internalMarks(markdown);
+    if (marks.length) throw new Error('MINUTES_INTERNAL_MARKS: biên bản cho người đọc không ghi mã nội bộ: ' + marks.slice(0, 8).join(', ') + '. Bỏ các mã đó rồi lưu lại; chưa lưu gì');
+    return this.saveReport(id, 'minutes', 'BIEN-BAN.md', markdown + '\n\n_Biên bản do trợ lý AI soạn từ bản ghi cuộc họp._\n', [], base);
   }
   saveTasks(id: string, tasks: TaskItem[], base?: number) {
     const session = this.sessionRow(id);

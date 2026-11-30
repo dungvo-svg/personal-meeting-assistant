@@ -666,6 +666,10 @@ async function main() {
       const markdown = contentOf(flags.file, 'SUMMARY'); const sourceIds = sourcesOf(flags, 'SUMMARY');
       return saved('SUMMARY', await attach('summary', { ...session, markdown, sourceIds, ...draftFlags(flags) }), { chars: markdown.length, sourceIds });
     }
+    case 'minutes': {
+      const markdown = contentOf(flags.file, 'BIÊN BẢN');
+      return saved('BIÊN BẢN', await attach('minutes', { ...session, markdown, ...draftFlags(flags) }), { chars: markdown.length });
+    }
     case 'tasks': {
       const tasks = jsonOf(flags.file, 'TASKS');
       if (!Array.isArray(tasks)) throw new Error('TASKS_NOT_A_LIST: tasks.json phải là danh sách [{"task","owner?","due?","sourceIds":[…]}]. Chưa lưu gì');
