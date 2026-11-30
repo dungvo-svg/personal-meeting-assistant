@@ -1,7 +1,8 @@
 // How transcript text is shown to Claude and in RAW: names corrected from the glossary, Whisper's silence
 // phrases set aside, and runs of the same short segment folded into one line. Stored text is never changed.
 
-export type GlossaryEntry = { name: string; variants: string[] };
+// `sounds`: how a Vietnamese speaker says a Lao name, for the sound match (sounds.ts); `lao`: the name in Lao script, as information.
+export type GlossaryEntry = { name: string; variants: string[]; sounds?: string[]; lao?: string };
 type Row = { id: number; text: string; boundary?: string };
 
 export const isHallucination = (row: Row) => !!row.boundary?.includes('LIKELY_HALLUCINATION');

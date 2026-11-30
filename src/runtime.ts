@@ -5,6 +5,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync
 import { basename, join, resolve } from 'node:path';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createInterface } from 'node:readline';
+import { markSounds } from './sounds.js';
 import { applyGlossary, collapseLoops, foldRuns, hasReadings, isHallucination, micLabel, readingFacts, readingLines, riskyVariants, segmentTimesProblem, shareable, type GlossaryEntry, type Reading } from './text.js';
 import { canonicalOwner } from './participants.js';
 import { captionSpeakersOf, captionsDuring, lineTimes, loadNames, meetCaptions, screenEvents, speakersOf } from './screen.js';
@@ -328,13 +329,15 @@ export class MeetingRuntime extends EventEmitter {
   }
   // Names ASR keeps getting wrong (people, suppliers, systems). Applied when text is shown, never to stored text.
   glossary: GlossaryEntry[] = [];
-  glossaryAdd(name: string, variants: string[], force = false) {
+  glossaryAdd(name: string, variants: string[], force = false, sounds: string[] = [], lao?: string) {
     name = name.trim(); variants = [...new Set(variants.map(v => v.trim()).filter(v => v && v.length <= 80))];
-    if (!name || name.length > 80 || !variants.length || variants.length > 20) throw new Error('INVALID_GLOSSARY_ENTRY');
+    sounds = [...new Set(sounds.map(v => v.trim().toLowerCase()).filter(v => v && v.length <= 80))];
+    if (!name || name.length > 80 || (!variants.length && !sounds.length) || variants.length > 20 || sounds.length > 10) throw new Error('INVALID_GLOSSARY_ENTRY');
     const risky = riskyVariants(name, variants, this.glossary);
     if (risky.length && !force) throw new Error('GLOSSARY_VARIANT_RISKY: ' + risky.map(r => `"${r.variant}" ${r.why}`).join('; ') + '. Bỏ biến thể đó, hoặc thêm --force nếu chắc chắn.');
     const entry = this.glossary.find(e => e.name.toLowerCase() === name.toLowerCase());
-    if (entry) entry.variants = [...new Set([...entry.variants, ...variants])]; else if (this.glossary.length < 500) this.glossary.push({ name, variants }); else throw new Error('GLOSSARY_FULL');
+    if (entry) { entry.variants = [...new Set([...entry.variants, ...variants])]; if (sounds.length) entry.sounds = [...new Set([...(entry.sounds ?? []), ...sounds])]; if (lao?.trim()) entry.lao = lao.trim(); }
+    else if (this.glossary.length < 500) this.glossary.push({ name, variants, ...(sounds.length ? { sounds } : {}), ...(lao?.trim() ? { lao: lao.trim() } : {}) }); else throw new Error('GLOSSARY_FULL');
     writeFileSync(join(this.dataDir, 'glossary.json'), JSON.stringify(this.glossary, null, 1), 'utf8'); this.ping();
     if (this.session && !this.session.ended) this.writeHotwords(this.session.id);
     return this.glossary;
@@ -347,7 +350,7 @@ export class MeetingRuntime extends EventEmitter {
   }
   // What is shown: loops folded, wrong spellings of names that the sentence itself shows to be names corrected (names.ts, flagged), then the glossary.
   // A glossary short form ("Trang" of "Hoàng Thị Thu Trang") is expanded only for people of this meeting (text.ts isShortFormOf, 25/11).
-  shown(text: string, sessionId?: string) { const names = this.meetingNames(sessionId); return applyGlossary(applyWeakNames(collapseLoops(text), names.rules), this.glossary, names.present); }
+  shown(text: string, sessionId?: string) { const names = this.meetingNames(sessionId); return markSounds(applyGlossary(applyWeakNames(collapseLoops(text), names.rules), this.glossary, names.present), this.glossary); }
   private weakCache: { id: string; context: unknown; rules: ReturnType<typeof weakNameRules>; present: Set<string> } | null = null;
   private weakRules(sessionId?: string) { return this.meetingNames(sessionId).rules; }
   private meetingNames(sessionId?: string): { rules: ReturnType<typeof weakNameRules>; present?: Set<string> } {

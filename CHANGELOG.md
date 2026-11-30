@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.13.13 — 30/11/2026 (tên Lào người Việt đọc theo âm Việt)
+
+Chủ dự án 30/11: tên riêng tiếng Lào (bệnh viện, địa danh, người, biệt danh) do người Việt nói theo âm Việt nên máy nghe ra chữ Việt khác nhau mỗi lần; danh sách cách nghe sai không đủ.
+
+- `src/sounds.ts`: mỗi tên trong bảng tên chung có thể có `sounds` (cách người Việt đọc, ví dụ "na khon luong") và `lao` (chữ Lào). Cụm 1–4 chữ nghe gần âm đó được đánh dấu `(≈ Tên?)` ngay sau cụm, không sửa chữ. Luật: cùng âm đầu, âm cuối của tên kết thúc cụm, khác nhau tối đa 30% khoá âm, cụm không mở đầu bằng từ thường ("này", "nào", "mà"…).
+- Đo trên RAW của 21 buổi họp thật: 63 cụm được đánh dấu, đều là cách đọc của tên (Mahosot, Mittaphab, Komsenahak, Nakhonluang, Trung tâm Phục hồi chức năng…); với ngưỡng 30% mà không có luật từ thường thì có ~15 cụm nhận nhầm ("này số lượng").
+- `pma glossary add <Tên> --sounds "…" [--lao "…"]`; follow/read/RAW hiện dấu `(≈ Tên?)`. `guide/hop.md`: cách ghi tên Lào và đọc dấu này.
+
 ## 0.13.12 — 30/11/2026 (biên bản cho người đọc, không mã nội bộ)
 
 Chủ dự án 30/11: SUMMARY và TASKS gắn nhiều mã nội bộ; bản cho người dự và nhiều người đọc cần gọn, nhìn như biên bản chung, bỏ ghi chú nội bộ và khoá đối chiếu của App.

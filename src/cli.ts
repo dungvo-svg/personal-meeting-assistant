@@ -181,6 +181,8 @@ const micWhy = (by?: string) => !by ? '' : by.startsWith('meeting_app:') ? `micr
 const megabytes = (bytes: number) => Math.round(bytes / 1048576);
 const GLOSSARY_HELP = `pma glossary                      xem bảng tên
 pma glossary add <Tên đúng> --variants "nghe sai 1,nghe sai 2"   thêm cách ASR hay nghe sai một tên
+pma glossary add <Tên đúng> --sounds "na khon luong" [--lao "ນະຄອນຫຼວງ"]   tên Lào người Việt đọc theo âm Việt:
+                                  đoạn nghe giống âm đó được đánh dấu "(≈ Tên?)", không sửa chữ
 pma glossary remove <Tên đúng>    xoá tên khỏi bảng
 Bảng chỉ đổi cách hiển thị ("MISA (nghe: mì da)"), không sửa chữ gốc. Biến thể quá ngắn, là từ thông dụng
 (vd. "Ta") hoặc đã thuộc tên khác sẽ bị từ chối; thêm --force nếu chắc chắn.`;
@@ -682,7 +684,7 @@ async function main() {
     case 'glossary': {
       const action = positional[0] || 'list';
       if (flags.help || action === 'help') return console.log(GLOSSARY_HELP);
-      return out(await call('glossary', { action, name: positional.slice(1).join(' ') || undefined, variants: flags.variants ? flags.variants.split(',') : [], force: flags.force === 'true' }));
+      return out(await call('glossary', { action, name: positional.slice(1).join(' ') || undefined, variants: flags.variants ? flags.variants.split(',') : [], sounds: flags.sounds ? flags.sounds.split(',') : [], ...(flags.lao ? { lao: flags.lao } : {}), force: flags.force === 'true' }));
     }
     case 'context': return out(await call('context'));
     case 'replay': {

@@ -94,8 +94,8 @@ const methods: Record<string, (input: any) => any> = {
   tasks: input => { const a = z.object({ sessionId: sid.optional(), tasks: z.array(z.object({ task: z.string().min(1).max(2000), owner: z.string().max(200).optional(), due: z.string().max(200).optional(), ownerBasis: z.enum(['stated', 'confirmed', 'inferred']).optional(), certainty: z.enum(['firm', 'tentative']).optional(), sourceIds: ids.min(1).max(50) })).max(200), receipt, idempotencyKey: key, expectedRevision: z.number().int().nonnegative().optional() }).parse(input); const s = afterwards(a.sessionId); runtime.requireCentralContext(s, a.receipt); if (a.expectedRevision === undefined) throw new Error(BASE_REQUIRED('tasks')); const v = draft('tasks', { tasks: a.tasks }); return runtime.draftOnce(s, 'tasks', a.idempotencyKey, v.contentHash, () => runtime.saveTasks(s, a.tasks, a.expectedRevision)); },
   history: () => runtime.historyList(),
   glossary: input => {
-    const a = z.object({ action: z.enum(['list', 'add', 'remove']).default('list'), name: z.string().max(80).optional(), variants: z.array(z.string().max(80)).max(20).default([]), force: z.boolean().default(false) }).parse(input);
-    if (a.action === 'add') return runtime.glossaryAdd(a.name ?? '', a.variants, a.force);
+    const a = z.object({ action: z.enum(['list', 'add', 'remove']).default('list'), name: z.string().max(80).optional(), variants: z.array(z.string().max(80)).max(20).default([]), sounds: z.array(z.string().max(80)).max(10).default([]), lao: z.string().max(80).optional(), force: z.boolean().default(false) }).parse(input);
+    if (a.action === 'add') return runtime.glossaryAdd(a.name ?? '', a.variants, a.force, a.sounds, a.lao);
     if (a.action === 'remove') return runtime.glossaryRemove(a.name ?? '');
     return runtime.glossary;
   },
