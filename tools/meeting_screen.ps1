@@ -30,6 +30,7 @@ param(
   [ValidateSet('auto', 'zoom', 'meet')][string]$Mode = 'auto',  # which meeting window to watch; auto = whichever is open (Zoom first when both)
   [int]$HiddenTicks = 3,    # Meet: this many flat presentation areas in a row = MAN HINH AN (screen_hidden)
   [double]$TileSeconds = 3, # Meet: a picture of the whole page (tiles, captions) every this many seconds, for who is speaking; 0 = off
+  [switch]$NoOwnFrames,     # Meet: do not capture this machine's screen while it presents (default: capture the window in front)
   [switch]$Library          # define the pure decision functions and return (tests dot-source the script with this)
 )
 $ErrorActionPreference = 'Stop'
@@ -62,6 +63,8 @@ $script:PresentSelf = @(
   '^\u0e81\u0eb3\u0ea5\u0eb1\u0e87\u0e99\u0eb3\u0eaa\u0eb0\u0ec0\u0edc\u0eb5'
 )
 $script:PresentOther = @(
+  # The owner's own tile: "<name> (You, presenting)", Vietnamese UI "<name> (Ban, dang trinh bay, ...)" (live 30/11: read as someone else)
+  '^(?<n>.+?\((?:You|B\u1ea1n|T\u00f4i))\s*,\s*(?:presenting|\u0111ang tr\u00ecnh (?:b\u00e0y|chi\u1ebfu))',
   '^(?<n>.+?) (?:is|are) presenting',
   '^(?<n>.+?)(?:\u2019|'')s presentation',
   '^Presentation (?:from|by) (?<n>.+)$',
@@ -76,8 +79,11 @@ function ConvertFrom-PresenterText([string]$text) {
   foreach ($p in $script:PresentSelf) { if ($t -match $p) { return @{ by = $null; self = $true } } }
   foreach ($p in $script:PresentOther) {
     if ($t -match $p) {
-      $n = ($Matches['n'] -replace '\s*\((?:You|B\u1ea1n|T\u00f4i)\)\s*$', '').Trim(' ', '.', ',', ':')
-      if ($n.Length -ge 2 -and $n.Length -le 80) { return @{ by = $n; self = $false } }
+      # "(You)" / "(B\u1ea1n" marks this browser's own account, closed or cut by the next words ("(B\u1ea1n, \u0111ang tr\u00ecnh b\u00e0y")
+      $raw = $Matches['n']
+      $own = $raw -match '\((?:You|B\u1ea1n|T\u00f4i)(?:\)|,|\s*$)'
+      $n = ($raw -replace '\s*\((?:You|B\u1ea1n|T\u00f4i)(?:[,\s][^)]*)?\)?\s*$', '').Trim(' ', '.', ',', ':')
+      if ($n.Length -ge 2 -and $n.Length -le 80) { return @{ by = $n; self = [bool]$own } }
     }
   }
   return $null
@@ -133,7 +139,21 @@ function Get-SigDiff($a, $b) {
 # presentation area, $null when it could not be read). Returns the new state and the events to emit; a 'frame' event has no file yet
 # (the caller saves the area image and sets it). A presenter change emits share_stop then share_start. Nothing is saved while the
 # area is flat: screen_hidden (MAN HINH AN) once after $hiddenTicks flat ticks in a row, screen_visible when it draws again. Own
-# share: Meet shows only a placeholder, so no frames and no hidden verdict.
+# share: Meet shows only a placeholder, so the caller signs this machine's own screen instead ($obs.source names the window); no
+# hidden verdict.
+# Own share (0.13.15, owner 30/11: "the owner presents, the tool must see it"). When this machine presents, Meet's tab shows only a
+# placeholder, so the frame comes from this machine's screen instead: the window in front, as it shows on its monitor. $fg = @{
+# title; minimized; w; h } of the foreground window. Returns the reason to skip, or $null to capture it: nothing in front, minimized,
+# too small (Chrome's picture-in-picture tile, menus), or the Meet tab itself (its placeholder is what we would get).
+function Select-OwnShareSource($fg) {
+  if (-not $fg) { return 'no foreground window' }
+  if ($fg.minimized) { return 'minimized' }
+  if ([int]$fg.w -lt 480 -or [int]$fg.h -lt 320) { return 'too small' }
+  $t = ([string]$fg.title).Normalize([Text.NormalizationForm]::FormC)
+  if (Test-MeetTitle $t) { return 'meet tab in front' }
+  if ($t -match '^(?:Picture[- ]in[- ]picture|H\u00ecnh trong h\u00ecnh)') { return 'picture in picture' }
+  return $null
+}
 function New-MeetState { return @{ share = $false; by = $null; self = $false; sig = $null; hidden = $false; flat = 0; speaker = $null } }
 function Get-PresenterKey($by, $self) { if ($self) { return '#self' } elseif ($by) { return ([string]$by).ToLowerInvariant() } else { return $null } }
 function Step-MeetState($state, $obs, [int]$frameDiff = 12, [int]$hiddenTicks = 3) {
@@ -153,6 +173,14 @@ function Step-MeetState($state, $obs, [int]$frameDiff = 12, [int]$hiddenTicks = 
   } elseif ($s.share) {
     [void]$events.Add(@{ type = 'share_stop'; by = $s.by; self = $s.self })
     $s.share = $false; $s.by = $null; $s.self = $false; $s.sig = $null; $s.hidden = $false; $s.flat = 0
+  }
+  if ($s.share -and $s.self -and $obs.sig) {
+    # Own share (0.13.15): the signature is of this machine's own screen (Select-OwnShareSource), not of Meet's placeholder. A frame
+    # when it changes; never a hidden verdict (a flat capture is a blank or locked screen, not a covered presentation).
+    if (-not (Test-SigFlat $obs.sig)) {
+      $d = Get-SigDiff $obs.sig $s.sig
+      if ($d -ge $frameDiff) { [void]$events.Add(@{ type = 'frame'; by = $s.by; self = $true; diff = $d; source = $obs.source }); $s.sig = $obs.sig }
+    }
   }
   if ($s.share -and -not $s.self -and $obs.sig) {
     if (Test-SigFlat $obs.sig) {
@@ -216,6 +244,25 @@ public static class MeetingScreen {
   [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint f);
+  [StructLayout(LayoutKind.Sequential)] public struct MONITORINFO { public int cbSize; public RECT rcMonitor; public RECT rcWork; public int dwFlags; }
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint f);
+  [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr m, ref MONITORINFO mi);
+  // The window in front, for own share: {title, minimized, left, top, right, bottom} with the rectangle cut to its monitor.
+  public static object[] Foreground() {
+    var h = GetForegroundWindow(); if (h == IntPtr.Zero) return null;
+    var t = new StringBuilder(512); GetWindowText(h, t, 512); RECT r; GetWindowRect(h, out r);
+    var mi = new MONITORINFO(); mi.cbSize = Marshal.SizeOf(typeof(MONITORINFO));
+    if (GetMonitorInfo(MonitorFromWindow(h, 2), ref mi)) { r.L = Math.Max(r.L, mi.rcMonitor.L); r.T = Math.Max(r.T, mi.rcMonitor.T); r.R = Math.Min(r.R, mi.rcMonitor.R); r.B = Math.Min(r.B, mi.rcMonitor.B); }
+    return new object[] { t.ToString(), IsIconic(h), r.L, r.T, r.R, r.B };
+  }
+  // What the screen shows in that rectangle (what attendees see of a shared screen or window).
+  public static Bitmap CaptureScreen(int l, int t, int r, int b) {
+    int w = r - l, ht = b - t; if (w < 100 || ht < 100) return null;
+    var bmp = new Bitmap(w, ht, PixelFormat.Format32bppArgb);
+    using (var g = Graphics.FromImage(bmp)) g.CopyFromScreen(l, t, 0, 0, new Size(w, ht));
+    return bmp;
+  }
   public static IntPtr FindMeeting() {
     IntPtr found = IntPtr.Zero;
     EnumWindows((h, l) => { var c = new StringBuilder(128); GetClassName(h, c, 128);
@@ -377,6 +424,16 @@ function Invoke-MeetTick($pick) {
       $bmp = [MeetingScreen]::Capture($pick.hwnd)
       if ($bmp) { try { Save-MeetTile $bmp $pick.hwnd } catch { Emit @{ type = 'error'; message = 'meet tile: ' + $_.Exception.Message } } }
     }
+    $own = $null
+    if ($obs.presenting -and $obs.self -and -not $NoOwnFrames) {
+      # Own share: sign this machine's window in front (Meet's tab only shows a placeholder)
+      $f = [MeetingScreen]::Foreground()
+      $fg = if ($f) { @{ title = $f[0]; minimized = [bool]$f[1]; w = ($f[4] - $f[2]); h = ($f[5] - $f[3]) } } else { $null }
+      if (-not (Select-OwnShareSource $fg)) {
+        $own = [MeetingScreen]::CaptureScreen($f[2], $f[3], $f[4], $f[5])
+        if ($own) { $obs.sig = [MeetingScreen]::Signature($own, (New-Object System.Drawing.Rectangle 0, 0, $own.Width, $own.Height)); $obs.source = $fg.title }
+      }
+    }
     if ($obs.presenting -and -not $obs.self) {
       if (-not $bmp) { $bmp = [MeetingScreen]::Capture($pick.hwnd) }
       if ($bmp) {
@@ -392,7 +449,7 @@ function Invoke-MeetTick($pick) {
     $script:meet = $step.state
     foreach ($ev in $step.events) {
       if ($ev.type -eq 'frame') {
-        $crop = if ($bmp -and $rect) { [MeetingScreen]::Crop($bmp, $rect) } else { $null }
+        $crop = if ($ev.self) { if ($own) { $own.Clone() } else { $null } } elseif ($bmp -and $rect) { [MeetingScreen]::Crop($bmp, $rect) } else { $null }
         if (-not $crop) { continue }
         $file = (Get-Date -Format 'HHmmss') + '.png'
         $crop.Save((Join-Path $OutDir "frames\$file"), [System.Drawing.Imaging.ImageFormat]::Png); $crop.Dispose()
@@ -400,7 +457,7 @@ function Invoke-MeetTick($pick) {
       }
       Emit $ev
     }
-  } finally { if ($bmp) { $bmp.Dispose() } }
+  } finally { if ($bmp) { $bmp.Dispose() }; if ($own) { $own.Dispose() } }
 }
 
 $state = @{ zoom = $null; share = $false; by = $null; speaker = $null; sig = $null; tileX = $null; ocrAt = [datetime]::MinValue; black = 0 }

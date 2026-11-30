@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.13.15 — 30/11/2026 (chụp được màn hình khi chính máy này trình bày)
+
+Họp thật 30/11: chủ máy trình bày từ chính máy đang ở trong phòng Meet, nên tab Meet chỉ hiện khung giữ chỗ "đang chia sẻ màn hình"; công cụ không có ảnh nào của phần trình bày đó, và nhãn ô của chủ máy "<tên> (Bạn, đang trình bày, …)" bị đọc thành một người khác tên "<tên> (Bạn".
+
+- `tools/meeting_screen.ps1`: nhãn ô có dấu "(You" / "(Bạn" / "(Tôi" (đóng ngoặc hoặc bị cắt bởi chữ sau) là tài khoản của chính trình duyệt này → `self: true`, tên giữ lại không kèm dấu; thêm mẫu "<tên> (You, presenting)" / "<tên> (Bạn, đang trình bày".
+- Khi chính máy này trình bày: mỗi lượt chụp cửa sổ đang ở trên cùng (cắt theo màn hình chứa nó, `CopyFromScreen`), lưu `frames/HHmmss.png` khi nội dung đổi như các lượt chia sẻ khác; sự kiện `frame` có `self: true` và `source` (tiêu đề cửa sổ). Bỏ qua khi tab Meet đang ở trên cùng (chỉ có khung giữ chỗ), cửa sổ thu nhỏ, cửa sổ nhỏ (khung hình trong hình của Chrome, menu). Không có phán "MÀN HÌNH ẨN" cho lượt của chính mình. Tắt bằng `-NoOwnFrames`.
+- Giới hạn: ảnh là cửa sổ đang ở trên cùng, không phải đúng thứ Meet gửi đi; chia sẻ một tab/cửa sổ mà để cửa sổ khác lên trên thì ảnh là cửa sổ kia. Ảnh chỉ trên máy, như mọi ảnh màn hình.
+- `src/screen.ts`: dòng `follow` cho lượt của chủ máy nói công cụ đang chụp cửa sổ trên cùng, và dòng ảnh ghi "ảnh màn hình Tôi (chủ máy) đang chia sẻ — cửa sổ …". `guide/hop.md` cập nhật.
+- Test: `tests/screen_meet.test.mjs` (nhãn tiếng Việt/Anh của chính mình, ảnh khi đổi, không ảnh từ ảnh phẳng, chọn cửa sổ nguồn). Thử thật trên máy: chụp được cửa sổ trên cùng 1920×1040, không phẳng; chưa thử trong họp thật.
+
 ## 0.13.14 — 30/11/2026 (công cụ tự vào Google Meet)
 
 Chủ dự án 30/11: các thao tác Chrome lúc chuẩn bị (bấm tham gia, bật phụ đề…) là việc của công cụ, không để người làm.

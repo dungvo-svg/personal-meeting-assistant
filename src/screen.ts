@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 
-export type ScreenEvent = { at: string; utc: string; type: string; name?: string; by?: string | null; file?: string; tab?: string; window?: string; message?: string; note?: string; diff?: number; self?: boolean; reason?: string; panel?: boolean; app?: string; mode?: string; title?: string };
+export type ScreenEvent = { at: string; utc: string; type: string; name?: string; by?: string | null; file?: string; tab?: string; window?: string; message?: string; note?: string; diff?: number; self?: boolean; reason?: string; panel?: boolean; app?: string; mode?: string; title?: string; source?: string };
 
 // An outline older than this names nobody (Zoom outlines only while it hears someone).
 const STALE_MS = 30000;
@@ -218,13 +218,15 @@ export function captionLine(line: CaptionLine, me?: string): string {
 export function screenLine(event: ScreenEvent, audioDir: string): string | null {
   const when = `MÀN HÌNH ${event.at}`;
   switch (event.type) {
-    case 'share_start': return `${when}: ${event.self ? 'Tôi (chủ máy)' : event.by ?? '(không đọc được tên)'} bắt đầu chia sẻ màn hình${event.self ? ' — Meet chỉ hiện khung giữ chỗ, không chụp ảnh màn hình của chính mình' : ''}`;
+    case 'share_start': return `${when}: ${event.self ? 'Tôi (chủ máy)' : event.by ?? '(không đọc được tên)'} bắt đầu chia sẻ màn hình${event.self ? ' — Meet chỉ hiện khung giữ chỗ, nên công cụ chụp cửa sổ đang ở trên cùng của máy này (bỏ qua khi tab Meet ở trên cùng)' : ''}`;
     case 'share_stop': return `${when}: ${event.self ? 'Tôi (chủ máy)' : event.by ?? 'người đang chia sẻ'} dừng chia sẻ màn hình`;
     // Meet: the presentation area is blank or covered (e.g. the People panel). No image is saved while it lasts.
     case 'screen_hidden': return `MÀN HÌNH ẨN ${event.at}: vùng trình bày${event.by ? ' của ' + event.by : ''} đang trống hoặc bị che (${event.panel ? 'khung bên phải như "Mọi người" đang mở — đóng khung đó' : 'không thấy nội dung'}); chưa chụp được ảnh — nhờ người chia sẻ/anh xem trực tiếp`;
     case 'screen_visible': return `${when}: vùng trình bày${event.by ? ' của ' + event.by : ''} đã hiện lại`;
     case 'meet_window': return event.window === 'visible' ? null : `${when}: cửa sổ Google Meet ${event.window === 'minimized' ? 'đang thu nhỏ — không chụp được, mở lại cửa sổ' : 'không thấy (cần tab "Meet - …" đang hiện của Chrome/Edge)'}`;
-    case 'frame': return `${when}: ảnh màn hình chia sẻ${event.by ? ' của ' + event.by : ''}: ${screenDir(audioDir)}/${event.file}`;
+    case 'frame': return event.self
+      ? `${when}: ảnh màn hình Tôi (chủ máy) đang chia sẻ${event.source ? ' — cửa sổ "' + event.source + '"' : ''}: ${screenDir(audioDir)}/${event.file}`
+      : `${when}: ảnh màn hình chia sẻ${event.by ? ' của ' + event.by : ''}: ${screenDir(audioDir)}/${event.file}`;
     case 'frame_unreadable': return `${when}: không chụp được nội dung chia sẻ (ảnh đen) — xem trực tiếp trên Zoom`;
     case 'zoom': return event.window === 'visible' ? null : `${when}: cửa sổ họp Zoom ${event.window === 'minimized' ? 'đang thu nhỏ — không chụp được, mở lại cửa sổ Zoom' : 'không thấy'}`;
     case 'error': return `${when}: lỗi bộ canh màn hình: ${event.message}`;

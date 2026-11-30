@@ -55,11 +55,13 @@ test('the presenter is read from Meet UI names: English, Vietnamese, Lao, own sh
     'Tr\u1ea7n Th\u1ecb B \u0111ang tr\u00ecnh b\u00e0y', 'B\u1ea3n tr\u00ecnh b\u00e0y c\u1ee7a \u0110\u1ee9c', 'B\u1ea1n \u0111ang tr\u00ecnh b\u00e0y',
     '\u0e84\u0ea7\u0eb2\u0ea1 \u0e81\u0eb3\u0ea5\u0eb1\u0e87\u0e99\u0eb3\u0eaa\u0eb0\u0ec0\u0edc\u0eb5',
     'Stop presenting', 'Present now', 'Mute microphone', '', 'is presenting',
+    // live 30/11: the owner's own tile in a Vietnamese Meet, the mark cut by the next words; the English form of it
+    'Nguyễn An (Bạn, đang trình bày, đang chú thích)', 'Nguyen An (You, presenting)',
   ];
   const got = ps('$d | ForEach-Object { $r = ConvertFrom-PresenterText $_; if ($r) { [pscustomobject]@{ ok = $true; by = $r.by; self = $r.self } } else { [pscustomobject]@{ ok = $false } } } | ConvertTo-Json -Compress', names);
   const by = (i) => ({ by: got[i].by, self: got[i].self });
   assert.deepEqual(by(0), { by: 'Nguyen Van A', self: false });
-  assert.deepEqual(by(1), { by: 'Linh Lin', self: false });       // "(You)" mark dropped, it is a name
+  assert.deepEqual(by(1), { by: 'Linh Lin', self: true });        // "(You)" marks this browser's own account (0.13.15)
   assert.deepEqual(by(2), { by: null, self: true });
   assert.deepEqual(by(3), { by: null, self: true });
   assert.deepEqual(by(4), { by: 'Quan', self: false });
@@ -69,6 +71,8 @@ test('the presenter is read from Meet UI names: English, Vietnamese, Lao, own sh
   assert.deepEqual(by(8), { by: null, self: true });
   assert.equal(got[9].by, '\u0e84\u0ea7\u0eb2\u0ea1');
   for (const i of [10, 11, 12, 13, 14]) assert.equal(got[i].ok, false, `name ${i} is not a presenter`);
+  assert.deepEqual(by(15), { by: 'Nguyễn An', self: true });  // was read as someone named "Nguyễn An (Bạn"
+  assert.deepEqual(by(16), { by: 'Nguyen An', self: true });
 });
 
 test('observation: presenter, People panel (English and Vietnamese), speaker; nothing when no one presents', T, () => {
@@ -130,9 +134,29 @@ test('presenter handover: stop then start with the new name; an unread name does
   assert.deepEqual(types(late), ['share_start,frame', '']); // name read late fills in, no second start
 });
 
-test('own share: start/stop only, no frames and no hidden verdict (Meet shows a placeholder)', T, () => {
+test('own share (0.13.15): frames of this machine screen when it changes, none from a flat capture, never a hidden verdict', T, () => {
   const mine = (sig) => ({ presenting: true, self: true, sig });
-  assert.deepEqual(types(run([mine(slide(1)), mine(flat(0)), mine(flat(0)), mine(flat(0)), { presenting: false }])), ['share_start', '', '', '', 'share_stop']);
+  assert.deepEqual(types(run([mine(slide(1)), mine(slide(1)), mine(flat(0)), mine(flat(0)), mine(flat(0)), mine(other), { presenting: false }])),
+    ['share_start,frame', '', '', '', '', 'frame', 'share_stop']);
+  // no capture this tick (Meet tab in front, -NoOwnFrames): start/stop only, as before
+  assert.deepEqual(types(run([mine(null), mine(null), { presenting: false }])), ['share_start', '', 'share_stop']);
+  // the frame is marked as own, so the caller saves this machine's capture and not a crop of Meet's placeholder
+  assert.equal(ps('$s = New-MeetState; $r = Step-MeetState $s @{ presenting = $true; by = $null; self = $true; panel = $false; speaker = $null; sig = $d.sig; source = "Slides" } 12 3; ($r.events | Where-Object { $_.type -eq "frame" }).self | ConvertTo-Json -Compress', { sig: slide(3) }), true);
+});
+
+test('own share source: the window in front, unless none, minimized, too small, the Meet tab or picture-in-picture', T, () => {
+  const fgs = [
+    null,
+    { title: 'Bao cao - Excel', minimized: true, w: 1920, h: 1040 },
+    { title: 'Meet', minimized: false, w: 300, h: 200 },
+    { title: 'Meet - abc-defg-hij - Google Chrome', minimized: false, w: 1920, h: 1040 },
+    { title: 'Picture in picture', minimized: false, w: 800, h: 450 },
+    { title: 'Hình trong hình', minimized: false, w: 800, h: 450 },
+    { title: 'Claude', minimized: false, w: 1920, h: 1040 },
+    { title: 'Bao cao - Excel', minimized: false, w: 1280, h: 720 },
+  ];
+  const got = ps('$d | ForEach-Object { $r = Select-OwnShareSource $_; if ($r) { $r } else { "capture" } } | ConvertTo-Json -Compress', fgs);
+  assert.deepEqual(got, ['no foreground window', 'minimized', 'too small', 'meet tab in front', 'picture in picture', 'picture in picture', 'capture', 'capture']);
 });
 
 test('active speaker from the page: one event per change, none is not an event', T, () => {
@@ -147,7 +171,8 @@ test('event lines: MAN HINH AN names the cause, own share is said, the Meet wind
   assert.match(screenLine({ at, utc: '', type: 'screen_hidden' }, 'D:/a'), /^MÀN HÌNH ẨN .*không thấy nội dung/);
   assert.match(screenLine({ at, utc: '', type: 'screen_visible', by: 'Quan' }, 'D:/a'), /đã hiện lại/);
   assert.match(screenLine({ at, utc: '', type: 'share_start', by: 'Quan', app: 'meet' }, 'D:/a'), /Quan bắt đầu chia sẻ/);
-  assert.match(screenLine({ at, utc: '', type: 'share_start', self: true }, 'D:/a'), /Tôi \(chủ máy\) bắt đầu .*không chụp/);
+  assert.match(screenLine({ at, utc: '', type: 'share_start', self: true }, 'D:/a'), /Tôi \(chủ máy\) bắt đầu .*chụp cửa sổ đang ở trên cùng/);
+  assert.equal(screenLine({ at, utc: '', type: 'frame', self: true, source: 'Slides', file: 'frames/091002.png' }, 'D:/a'), `MÀN HÌNH ${at}: ảnh màn hình Tôi (chủ máy) đang chia sẻ — cửa sổ "Slides": D:/a/screen/frames/091002.png`);
   assert.equal(screenLine({ at, utc: '', type: 'meet_window', window: 'visible' }, 'D:/a'), null);
   assert.match(screenLine({ at, utc: '', type: 'meet_window', window: 'none' }, 'D:/a'), /Google Meet không thấy/);
   assert.match(screenLine({ at, utc: '', type: 'meet_window', window: 'minimized' }, 'D:/a'), /thu nhỏ/);
@@ -179,7 +204,7 @@ test('watch mode: auto by default, zoom/meet forced, anything else refused', () 
 });
 
 test('the script library loads without touching windows', T, () => {
-  assert.equal(ps('(Get-Command Step-MeetState, Select-MeetingWindow, Test-MeetTitle).Count | ConvertTo-Json -Compress', null), 3);
+  assert.equal(ps('(Get-Command Step-MeetState, Select-MeetingWindow, Test-MeetTitle, Select-OwnShareSource).Count | ConvertTo-Json -Compress', null), 4);
 });
 
 // 0.13.8 (owner 25/11: catch who is speaking): page text new since the last tick goes to meet_text.jsonl. Synthetic UI Automation

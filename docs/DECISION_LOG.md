@@ -208,3 +208,14 @@ Căn cứ: lãnh đạo công ty chốt "cố gắng triển khai" trợ lý h�
 Rủi ro chính:
 - Chỉ một GPU nên không theo dõi được hai buổi trùng giờ.
 - Nếu chỉ chủ dự án dùng thì chưa đạt tiêu chí dùng đều theo ngày làm việc.
+
+## Chụp màn hình khi chủ máy tự trình bày (30/11/2026, bản 0.13.15)
+
+Căn cứ: họp thật 30/11, chủ máy trình bày từ chính máy đang theo dõi; công cụ chỉ chụp tab Meet nên phần trình bày đó không có ảnh nào, và nhãn ô của chủ máy bị đọc thành người khác. Chủ dự án giao làm ngay trong tối 30/11.
+
+- Quyết định: khi chính máy này trình bày, công cụ chụp **cửa sổ đang ở trên cùng** (cắt theo màn hình chứa nó), lưu ảnh khi nội dung đổi, ghi tiêu đề cửa sổ. Bật mặc định; tắt bằng `-NoOwnFrames` của `tools/meeting_screen.ps1`.
+- Không chọn: đọc luồng Meet gửi đi (không có đường đọc từ ngoài trình duyệt) và chụp cả màn hình mọi lúc (chụp cả khi không trình bày, quá rộng).
+- Đánh đổi đã chấp nhận: chia sẻ một tab/cửa sổ mà để cửa sổ khác lên trên thì ảnh là cửa sổ kia. Ảnh vẫn chỉ trên máy; khi tab Meet ở trên cùng thì không chụp.
+- Nhãn "(Bạn" / "(You" / "(Tôi", kể cả khi bị cắt, là tài khoản của chính trình duyệt: `self: true`. Test cũ coi "(You)" là một phần tên đã được sửa theo.
+- Nghiệm thu: buổi họp thật kế tiếp mà chủ máy tự trình bày có ảnh trong `screen/frames/` của buổi đó.
+- Mốc "`pma stop` tự ghi nhật ký" trong kế hoạch triển khai chuyển sang bản sau 0.13.15.
