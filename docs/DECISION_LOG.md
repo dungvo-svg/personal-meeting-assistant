@@ -184,3 +184,27 @@ Từ 0.11, điểm mở và nghiệm thu theo [PRODUCT_BASELINE.md](PRODUCT_BASE
 | OPEN-06 | Cách cài/package và đúng surface của Claude Desktop trên máy người dùng | FP-01; không đồng nhất plugin với desktop extension | Chặn tuyên bố cài được |
 
 Thay thế định hướng cũ: kiến trúc “app tự điều phối provider dịch” và cách dùng “ô hỏi trợ lý ngay trong V1” không còn là baseline. Lịch sử commit khởi tạo vẫn giữ nguyên để truy xuất.
+
+## Kế hoạch triển khai ra công ty (30/11/2026)
+
+Căn cứ: lãnh đạo công ty chốt "cố gắng triển khai" trợ lý họp ở buổi họp ứng dụng AI 30/11. Chủ dự án yêu cầu kế hoạch hành động cụ thể, tự chủ, tự mở rộng. Quy chế ghi nhận công cụ nội bộ cần đủ bốn thứ: người dùng thật, nhật ký, đầu ra, định mức. Nhật ký và số liệu chỉ để trên máy chủ dự án, không đưa vào repo này.
+
+| Mô hình | Cách dùng | Giới hạn | Nhật ký / KPI |
+| --- | --- | --- | --- |
+| (a) Một máy theo dõi hộ | Người khác gửi link họp. Máy chủ dự án tự vào Meet (`pma meet join`, mic tắt), họp xong gửi `BIEN-BAN.md` | Chỉ một GPU nên mỗi lúc một buổi. Máy phải bật ở công ty | Mỗi buổi một dòng: ai yêu cầu, số phút, số việc, đầu ra, giờ gửi. Quy đổi theo định mức "lập 1 báo cáo" của quy chế |
+| (b) Cài từng máy | Chạy `pma hardware`, rồi cài theo `docs/CAI-DAT.md` (bậc `day-du` hoặc `tieng-viet`) | Máy không có NVIDIA CUDA thì không họp trực tiếp được | Số máy đã cài; số buổi trên mỗi máy |
+| (c) Gộp phiên dịch họp | PMA là nền duy nhất. Từ dự án phiên dịch cũ chỉ chuyển sang phần còn dùng được (bộ thử tiếng Lào, fixtures) | Dự án cũ đang DEGRADED_PILOT; phần dịch qua chat đã dừng | Tỉ lệ dòng tiếng Lào dịch đúng trên bộ thử |
+
+| Mốc | Hành động | Nghiệm thu |
+| --- | --- | --- |
+| 30/11 ✅ | Gộp 0.13.14 `pma meet join` vào nhánh chính, dùng ở họp thật | Trong họp thật: vào phòng được, mic tắt, phụ đề bật |
+| 30/11 ✅ | Lập nhật ký cục bộ, ghi bù các buổi đã có biên bản | Có sổ trên máy chủ dự án |
+| 01–05/12 | Buổi đầu tiên do bộ phận khác gửi link (mô hình a) | Có một dòng nhật ký mà người yêu cầu không phải chủ dự án |
+| 05/12 | `pma stop` tự ghi một dòng nhật ký cục bộ (ngày, số phút, số việc, đầu ra) | Test xanh; dòng tự ghi khớp với buổi họp kế tiếp |
+| 12/12 | Khảo sát máy theo bậc; đối chiếu dự án phiên dịch cũ với PMA | Có danh sách máy theo bậc; có bảng đối chiếu và PR chuyển phần cần |
+| 19/12 | Cài máy thứ hai đủ cấu hình, nếu có người đăng ký | `pma doctor` báo SẴN SÀNG; một buổi họp thật chạy trên máy đó |
+| 31/12 | Tổng kết tháng: số buổi, số người yêu cầu, số việc, số ngày có buổi trên số ngày làm việc | Bảng tổng có chủ dự án duyệt |
+
+Rủi ro chính:
+- Chỉ một GPU nên không theo dõi được hai buổi trùng giờ.
+- Nếu chỉ chủ dự án dùng thì chưa đạt tiêu chí dùng đều theo ngày làm việc.
