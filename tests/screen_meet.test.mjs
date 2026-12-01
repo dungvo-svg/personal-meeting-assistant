@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -218,4 +218,9 @@ test('Meet text log: only strings new since the last tick, each with the string 
   assert.deepEqual(got.b, [{ text: 'Captions', before: 'Turn off microphone' }, { text: 'em khảo sát mặt bằng tuần này', before: 'Ms Tar' }, { text: 'Huyền Nguyễn: Tar: khảo sát – hạn 28/11', before: 'em khảo sát mặt bằng tuần này' }]);
   assert.deepEqual(got.c ?? [], []);
   assert.deepEqual(got.e, [{ text: 'a'.repeat(10), before: null }, { text: 'bb', before: 'a'.repeat(10) }]);
+});
+
+test('leaving Meet is reported once: the previous window is forgotten with the Meet state (real meeting 01/12/2026, every 2 s)', () => {
+  const script = readFileSync('tools/meeting_screen.ps1', 'utf8');
+  assert.match(script, /\$meet = New-MeetState; \$meetWindow = \$null; \$prevKind = \$null/);
 });

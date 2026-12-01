@@ -10,6 +10,7 @@ import { attach, call, dataDir, inspect, reach } from './client.js';
 import { pagesOf } from './picture.js';
 import { connect } from './connect.js';
 import { ackOf, foldRuns, isHallucination, micLabel, readingLines, wrapLine } from './text.js';
+import { DEFAULT_SILENCE_MINUTES, newSilence, noteItems, silenceDue } from './silence.js';
 import { captionLine, captionSpeakersOf, captionsDuring, lineTimes, loadNames, meetCaptions, saveName, screenEvents, screenLine, screenStatus, speakersOf, startWatcher, stopWatcher, type CaptionLine } from './screen.js';
 import { lineSpeakers, repickByCaption, repickBySpeaker, type ParticipantLike } from './speakers.js';
 import { meetJoin } from './meet.js';
@@ -57,7 +58,7 @@ const USAGE = `pma — trợ lý họp chạy trên máy
   pma listen                       bật nhận dạng chữ (ASR), chờ tới LISTENING; bộ nghe đuổi kịp từ giây đầu của bản ghi. Không giới hạn thời lượng.
                                    Bản ghi âm (WAV) là hộp đen của cả buổi: ghi từ lúc có nguồn loa tới pma stop, giữ trên máy này (không gửi đi) cho tới
                                    khi bạn tự xoá bằng pma audio purge. Micro "Tôi" luôn ghi (tiếng loa lọt vào micro bị bỏ); không muốn thì pma select --no-mic
-  pma follow [--batch 15] [--max 40] [--after N] [--as TÊN] [--no-notes]   in text mới theo lô (mỗi đoạn một dòng), dùng với Monitor; tự thoát ở phút 29 và in BẬT LẠI; phiên --as khác chinh gửi lô ngay khi có dòng lo/th
+  pma follow [--batch 15] [--max 40] [--after N] [--as TÊN] [--no-notes] [--silence-stop 10]   in text mới theo lô (mỗi đoạn một dòng), dùng với Monitor; tự thoát ở phút 29 và in BẬT LẠI; chinh in IM LẶNG khi họp đã bắt đầu rồi im lặng N phút (0 = tắt); phiên --as khác chinh gửi lô ngay khi có dòng lo/th
                                    mỗi vai chỉ một tiến trình theo dõi (khoá 90 s): vai đang có người theo dõi thì CHỜ tới 100 s rồi DỪNG; vai khác chinh chỉ nhận chữ được phép chiếu (không có tiếng micro tắt/không rõ),
                                    bật lại mà còn hơn --max đoạn chưa chiếu thì in BỎ QUA #a–#b (không kèm chữ) và chỉ chiếu --max đoạn cuối; chinh không bao giờ bị bỏ
                                    --as: tên người theo dõi (mặc định chinh; hai phiên cùng theo dõi thì mỗi phiên một tên, vd. dich), mỗi tên giữ con trỏ đọc riêng
@@ -275,6 +276,10 @@ async function follow(flags: Record<string, string>) {
   let batch: any[] = []; let batchStarted = 0; let state = status.captureState; let failures = 0; let laoWarned = false;
   // Monitor ends a command after 30 minutes; leaving at 29 on our own terms tells Claude to start the same command again.
   const followStarted = Date.now(); const followMs = Number(flags.minutes || 29) * 60000;
+  // Main follower only: a meeting that really started and then stays quiet is over (src/silence.ts). A follower started again
+  // in the middle of a meeting (the 29-minute turn, a restart) takes it as started when the meeting already has many lines.
+  const silenceMinutes = name === 'chinh' ? Number(flags['silence-stop'] ?? DEFAULT_SILENCE_MINUTES) : 0;
+  const silence = newSilence(Date.now(), Number(status.sourceCount ?? 0) >= 60);
   // A side follower (the raw translation session) hands a batch over as soon as it holds a Lao/Thai line.
   const taiNow = name !== 'chinh' && flags['tai-now'] !== 'false';
   console.log(`FOLLOWING ${name} "${status.session.title}" từ #${after} · lô ${batchMs / 1000}s · trạng thái ${state}`);
@@ -399,11 +404,15 @@ async function follow(flags: Record<string, string>) {
       const s = await call('status').catch(() => null);
       console.log(`TRẠNG THÁI ${state}${s?.lastError ? ': ' + s.lastError : ''}${state === 'OFF' && s?.replay ? ' (phát lại đã hết)' : ''}`);
     }
-    if (reply.items.length) { if (!batch.length) batchStarted = Date.now(); batch.push(...reply.items); }
+    if (reply.items.length) { if (!batch.length) batchStarted = Date.now(); batch.push(...reply.items); noteItems(silence, reply.items, Date.now()); }
     after = reply.nextCursor;  // scanned, hidden lines too; what the host is told is acknowledged is ackOf(batch, after)
     if (reply.ended) return ended();
     if (batch.length && (batch.length >= maxLines || Date.now() - batchStarted >= batchMs || (taiNow && batch.some(item => item.language === 'lo' || item.language === 'th')))) { flush(); await checkHealth(); }
     else if (Date.now() - lastCheck > 30000) await checkHealth();
+    if (silenceDue(silence, Date.now(), silenceMinutes)) {
+      flush();
+      console.log(`IM LẶNG ${silenceMinutes} phút sau khi họp đã bắt đầu (lời cuối #${silence.lastSpeechId ?? '?'}): chủ máy dặn coi như họp đã xong — chạy ngay pma stop, như khi người dùng gõ kết thúc (có tiếng nói lại trước đó thì bỏ qua dòng này)`);
+    }
     if (Date.now() - followStarted > followMs) {
       flush(); await leave();
       console.log(`BẬT LẠI: theo dõi đã chạy ${Math.round(followMs / 60000)} phút (Monitor giới hạn 30 phút). Bật lại ngay Monitor với đúng lệnh: pma follow${flags.batch ? ' --batch ' + flags.batch : ''}${name !== 'chinh' ? ' --as ' + name : ''}${flags['no-notes'] === 'true' ? ' --no-notes' : ''}`);

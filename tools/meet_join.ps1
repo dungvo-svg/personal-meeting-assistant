@@ -8,12 +8,13 @@
 # leave the call. Only buttons whose names are on the lists below are pressed.
 # Output: one JSON object per line ({"event": …}); the last line is {"event":"result", …}.
 param(
-  [Parameter(Mandatory = $true)][string]$Link,
+  [string]$Link = '',
   [string]$ProfileDir = '',
   [string]$Chrome = '',
   [int]$TimeoutSec = 180,
   [switch]$Probe,
-  [switch]$Trace
+  [switch]$Trace,
+  [switch]$Library   # tests: define the pure functions below and return
 )
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -31,6 +32,20 @@ public static class MeetWin {
 }
 '@
 function Emit([hashtable]$e) { [Console]::Out.WriteLine(($e | ConvertTo-Json -Compress -Depth 5)); [Console]::Out.Flush() }
+
+# A Chrome tab (or window title, " - Google Chrome" taken off) that is this meeting: 'code' when the name holds the meeting code,
+# 'titled' when it is a Meet tab named after a calendar event ("Meet - <event title>", real meeting 01/12: the code is
+# not in the name, so the tab was never found and every retry opened one more tab) — that one is this meeting only if its page URL
+# holds the code (Test-MeetUrl). Anything else: $null.
+function Test-MeetTabName([string]$name, [string]$meetCode) {
+  if (-not $name -or -not $meetCode) { return $null }
+  $n = $name -replace '\s*[-–]\s*Google Chrome$', ''
+  if ($n -like "*$meetCode*") { return 'code' }
+  if ($n -match '^Meet\s*[-–]\s+\S') { return 'titled' }
+  return $null
+}
+function Test-MeetUrl([string]$url, [string]$meetCode) { return [bool]($url -and $meetCode -and $url -match ('meet\.google\.com/' + [regex]::Escape($meetCode) + '(?:[/?#]|$)')) }
+if ($Library) { return }
 
 $code = ([regex]::Match($Link, 'meet\.google\.com/([a-z]{3}-[a-z]{4}-[a-z]{3})')).Groups[1].Value
 if (-not $code) { Emit @{ event = 'result'; ok = $false; error = 'NOT_A_MEET_LINK' }; exit 2 }
@@ -81,18 +96,37 @@ function Get-MeetPage($root) {
   }
   return $null
 }
-# The Chrome window whose tab list has this meeting, and that tab brought to the front.
+# The URL of the page shown in a Chrome window (its Document element), '' when it cannot be read.
+function Get-PageUrl($root) {
+  foreach ($doc in (Get-Elements $root ([System.Windows.Automation.ControlType]::Document))) {
+    $v = $null
+    if ($doc.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$v) -and $v.Current.Value) { return [string]$v.Current.Value }
+  }
+  return ''
+}
+# The Chrome window whose tab list has this meeting, and that tab brought to the front. A tab named with the code is taken at once;
+# a Meet tab named after a calendar event is taken only when its page URL holds the code (it is selected to read the URL, so only
+# Meet tabs are ever brought to the front).
 function Select-MeetTab {
+  $titled = New-Object System.Collections.ArrayList
   foreach ($w in (Find-MeetWindows)) {
     $root = [System.Windows.Automation.AutomationElement]::FromHandle($w.hwnd)
-    if ($w.title -like "*$code*") { return @{ hwnd = $w.hwnd; root = $root; title = $w.title } }
+    $front = Test-MeetTabName $w.title $code
+    if ($front -eq 'code' -or ($front -eq 'titled' -and (Test-MeetUrl (Get-PageUrl $root) $code))) { return @{ hwnd = $w.hwnd; root = $root; title = $w.title } }
     foreach ($tab in (Get-Elements $root ([System.Windows.Automation.ControlType]::TabItem))) {
-      if ($tab.Current.Name -like "*$code*") {
+      $kind = Test-MeetTabName $tab.Current.Name $code
+      if ($kind -eq 'code') {
         $p = $null; if ($tab.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$p)) { $p.Select() }
         Start-Sleep -Milliseconds 400
         return @{ hwnd = $w.hwnd; root = $root; title = $w.title; switched = $true }
       }
+      if ($kind -eq 'titled') { [void]$titled.Add(@{ w = $w; root = $root; tab = $tab }) }
     }
+  }
+  foreach ($c in $titled) {
+    $p = $null; if ($c.tab.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$p)) { $p.Select() } else { continue }
+    Start-Sleep -Milliseconds 400
+    if (Test-MeetUrl (Get-PageUrl $c.root) $code) { return @{ hwnd = $c.w.hwnd; root = $c.root; title = $c.w.title; switched = $true } }
   }
   return $null
 }

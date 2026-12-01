@@ -219,3 +219,14 @@ Căn cứ: họp thật 30/11, chủ máy trình bày từ chính máy đang the
 - Nhãn "(Bạn" / "(You" / "(Tôi", kể cả khi bị cắt, là tài khoản của chính trình duyệt: `self: true`. Test cũ coi "(You)" là một phần tên đã được sửa theo.
 - Nghiệm thu: buổi họp thật kế tiếp mà chủ máy tự trình bày có ảnh trong `screen/frames/` của buổi đó.
 - Mốc "`pma stop` tự ghi nhật ký" trong kế hoạch triển khai chuyển sang bản sau 0.13.15.
+
+## Nghe tới khi kết thúc hoặc họp im lặng; phòng Meet tạo từ lịch (01/12/2026, bản 0.13.16)
+
+Căn cứ: họp thật 01/12. `pma meet join` không vào được phòng có tên theo lịch, phần canh màn hình báo dồn mỗi 2 giây khi tab Meet bị che, và phiên phải bật lại theo dõi sau mỗi 30 phút. Chủ dự án giao sửa ngay sau họp, dặn "nghe đến khi nhận lệnh kết thúc hoặc họp im lặng" và "họp im lặng -> chỉ khi cuộc họp thật sự bắt đầu".
+
+- Quyết định: họp kết thúc khi chủ máy gõ kết thúc, **hoặc** khi họp đã thật sự bắt đầu (20 câu nói trong phòng) rồi 10 phút không có câu nào. Khi đó `follow` in `IM LẶNG` một lần và phiên chạy `pma stop`. Lúc chờ người vào, điểm danh, tiếng thử, câu ảo không tính. Đổi hoặc tắt bằng `follow --silence-stop <phút>` (0 = tắt).
+- Không chọn: công cụ tự dừng bộ ghi từ bên trong `follow` (bộ ghi chỉ dừng qua một lệnh `stop` rõ ràng, có báo cáo sau đó); đếm im lặng từ lúc mở phiên (lúc chờ trước họp có thể im 20 phút).
+- Đánh đổi đã chấp nhận: họp có giờ nghỉ dài hơn 10 phút sẽ bị coi là xong; chủ máy dặn trước thì tắt bằng `--silence-stop 0`.
+- Giới hạn 30 phút là của Monitor trong Claude, không phải của `pma`. `follow` vẫn tự thoát ở phút 29; phiên bật lại ngay và không báo người dùng. Bộ ghi không dừng nên không mất lời.
+- `meet join` nhận tab Meet tên theo lịch qua địa chỉ trang có mã phòng, không mở thêm tab. Phần canh màn hình báo "không thấy Meet" một lần.
+- Nghiệm thu: buổi họp Meet tạo từ lịch kế tiếp, `meet join` vào được phòng; buổi đó kết thúc bằng lệnh kết thúc hoặc bằng dòng `IM LẶNG` sau phần nội dung, không bị dừng trong lúc chờ trước họp.

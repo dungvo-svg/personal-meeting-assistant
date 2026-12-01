@@ -479,7 +479,9 @@ while ($MaxMinutes -le 0 -or ((Get-Date) - $started).TotalMinutes -lt $MaxMinute
       # Left Meet (closed, or switched to Zoom): close its share and forget the window state
       if ($meet.share) { Emit @{ type = 'share_stop'; by = $meet.by; self = $meet.self; reason = 'no meeting window' } }
       if (-not $kind) { Emit @{ type = 'meet_window'; window = 'none' } }
-      $meet = New-MeetState; $meetWindow = $null
+      # Forget Meet as the previous window too: otherwise the next tick leaves Meet again and reports it again, every
+      # interval (real meeting 01/12/2026: "no Meet window" every 2 s while another tab was in front flooded the follower).
+      $meet = New-MeetState; $meetWindow = $null; $prevKind = $null
     }
     if ($kind) { $prevKind = $kind }
     if ($kind -eq 'meet') {

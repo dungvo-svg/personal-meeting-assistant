@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.13.16 — 01/12/2026 (nghe tới khi kết thúc hoặc họp im lặng; vào được phòng Meet tạo từ lịch)
+
+Họp thật 01/12 (cải cách kế toán của một pháp nhân khác trong nhóm): `pma meet join` không vào được phòng, phần canh màn hình báo dồn, và chủ dự án dặn: "nghe đến khi nhận lệnh kết thúc hoặc họp im lặng", "họp im lặng -> chỉ khi cuộc họp thật sự bắt đầu".
+
+- `tools/meet_join.ps1`: phòng tạo từ lịch có tab tên theo sự kiện ("Meet - <tên họp>"), không có mã phòng, nên lệnh không thấy tab và mỗi lần chạy lại mở thêm một tab. Nay tab tên có mã được nhận ngay; tab Meet tên theo lịch chỉ được nhận khi địa chỉ trang có mã phòng (`Test-MeetTabName`, `Test-MeetUrl`, `Get-PageUrl`; chỉ tab Meet được đưa lên để đọc địa chỉ). Thêm `-Library` cho test.
+- `tools/meeting_screen.ps1`: khi tab Meet không còn ở trên cùng, dòng "cửa sổ Google Meet không thấy" ra mỗi 2 giây (cửa sổ trước đó không được quên). Nay báo một lần, báo lại khi Meet hiện ra rồi mất lần nữa.
+- `src/silence.ts`, `pma follow`: phiên trung tâm đếm câu nói trong phòng (loa, hoặc micro chủ máy khi mic bật; bỏ câu ảo, tiếng loa lọt mic, câu dưới 3 chữ). Sau 20 câu thì họp được coi là đã bắt đầu; lúc chờ người vào, điểm danh không bao giờ tính. Đã bắt đầu mà 10 phút không có câu nào thì in một lần `IM LẶNG …` để phiên chạy `pma stop` như khi người dùng gõ kết thúc. `--silence-stop <phút>`, `0` = tắt. Follow bật lại giữa họp (vòng 29 phút) coi họp đã bắt đầu khi phiên đã có từ 60 dòng.
+- `guide/hop.md`: nghe tới khi kết thúc; Monitor 30 phút là giới hạn của Claude, bật lại ngay không báo người dùng; dòng `IM LẶNG` → `pma stop`; phòng Meet tạo từ lịch.
+- Test: `tests/meet.test.mjs` (tên tab, địa chỉ trang), `tests/screen_meet.test.mjs`, `tests/silence.test.mjs`. Chưa kiểm ở họp thật.
+
 ## 0.13.15 — 30/11/2026 (chụp được màn hình khi chính máy này trình bày)
 
 Họp thật 30/11: chủ máy trình bày từ chính máy đang ở trong phòng Meet, nên tab Meet chỉ hiện khung giữ chỗ "đang chia sẻ màn hình"; công cụ không có ảnh nào của phần trình bày đó, và nhãn ô của chủ máy "<tên> (Bạn, đang trình bày, …)" bị đọc thành một người khác tên "<tên> (Bạn".

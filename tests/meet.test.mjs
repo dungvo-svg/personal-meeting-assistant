@@ -40,3 +40,31 @@ test('join script: presses only "turn off" for microphone and camera, joins only
   assert.match(script, /\$page = Get-MeetPage \$tab\.root/);
   assert.match(script, /\$buttons = @\(Get-Elements \$page/);
 });
+
+// 0.13.16 (real meeting 01/12): a Meet room created from a calendar event names its tab after the event ("Meet - <title>"), so the
+// meeting code is not in the tab name; the join script found no tab and every retry opened one more. Made-up titles.
+import { spawnSync } from 'node:child_process';
+const hasPowerShell = process.platform === 'win32' && spawnSync('powershell', ['-NoProfile', '-Command', '1'], { encoding: 'utf8' }).status === 0;
+test('join script: a tab named with the code is this meeting; a calendar-titled Meet tab only when its URL holds the code', { skip: !hasPowerShell }, () => {
+  const script = join(process.cwd(), 'tools', 'meet_join.ps1').replace(/'/g, "''");
+  const body = [
+    "Test-MeetTabName 'Meet - abc-defg-hij - Google Chrome' 'abc-defg-hij'",
+    "Test-MeetTabName 'Meet - Họp kế toán (An, Bình) - Google Chrome' 'abc-defg-hij'",
+    "Test-MeetTabName 'Meet – Weekly sync' 'abc-defg-hij'",
+    "Test-MeetTabName 'WhatsApp - Google Chrome' 'abc-defg-hij'",
+    "Test-MeetTabName 'Google Meet' 'abc-defg-hij'",
+    "Test-MeetUrl 'https://meet.google.com/abc-defg-hij?authuser=1' 'abc-defg-hij'",
+    "Test-MeetUrl 'https://meet.google.com/abc-defg-hij' 'abc-defg-hij'",
+    "Test-MeetUrl 'https://meet.google.com/abc-defg-hijk' 'abc-defg-hij'",
+    "Test-MeetUrl 'https://meet.google.com/xyz-defg-hij' 'abc-defg-hij'",
+    "Test-MeetUrl '' 'abc-defg-hij'",
+  ].map(c => `"$(${c})"`).join('; ');
+  const r = spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', `[Console]::OutputEncoding=[Text.Encoding]::UTF8; . '${script}' -Library; ${body}`], { encoding: 'utf8', timeout: 60000 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.stdout.trim().split(/\r?\n/), ['code', 'titled', 'titled', '', '', 'True', 'True', 'False', 'False', 'False']);
+});
+test('join script: an open tab is found by name or, for a calendar-titled tab, by its page URL before a new one is opened', () => {
+  const script = readFileSync('tools/meet_join.ps1', 'utf8');
+  assert.match(script, /\$front -eq 'titled' -and \(Test-MeetUrl \(Get-PageUrl \$root\) \$code\)/);
+  assert.match(script, /if \(Test-MeetUrl \(Get-PageUrl \$c\.root\) \$code\)/);
+});
