@@ -220,6 +220,15 @@ Căn cứ: họp thật 30/11, chủ máy trình bày từ chính máy đang the
 - Nghiệm thu: buổi họp thật kế tiếp mà chủ máy tự trình bày có ảnh trong `screen/frames/` của buổi đó.
 - Mốc "`pma stop` tự ghi nhật ký" trong kế hoạch triển khai chuyển sang bản sau 0.13.15.
 
+## Bản thể của trợ lý họp: tên gọi, phần cố định, phần linh động (08/12/2026)
+
+Căn cứ: 08/12 chủ dự án hỏi một phiên điều phối "tại sao bạn không dùng MCP cho họp zoom?". Phiên đó hiểu "MCP" là connector meetings của claude.ai ("Add Claude"), coi `pma` là đường dự phòng và hỏi chủ chọn một trong hai. Chủ dự án: "bạn định nghĩa công cụ của mình là như vậy hả? sửa lại nhé", "cái tên đang nhầm", "sửa bản thể trước … để chúng ta cố định hoặc linh động nhé vì ta còn chức năng xúc tiến trực diện khi nghe họp nữa".
+
+- OWNER_LOCKED: "MCP họp", "MCP cho họp Zoom", "repo họp", "PMA", `/hop` là một thứ: Claude ở phiên trung tâm dùng `pma`. Chữ "MCP" là tên cũ (mặt MCP đã bỏ, OWN-035).
+- OWNER_LOCKED: xúc tiến trực diện trong lúc nghe họp là việc chính và cố định; ghi chép, biên bản đi theo.
+- Thiết kế (agent): phần cố định là xúc tiến trực diện, một phiên trung tâm, WAV cả buổi do `pma` ghi, context trước và báo cáo sau, không nói thay chủ. Phần linh động là cấu hình theo hồ sơ họp và các nguồn nghe thêm: phụ đề Meet, ảnh màn hình, connector meetings khi chủ máy đã gửi bot vào phòng. Nguồn nghe thêm là tai phụ của chính phiên trung tâm, không phải công cụ thay `pma`. Ghi ở mục "Bản thể" của `guide/hop.md`.
+- Nghiệm thu: lần tới chủ máy nói "dùng MCP cho họp", phiên chạy `/hop` theo `pma guide`, không hỏi chọn "MCP hay PMA".
+
 ## Mặc định mỗi buổi, hồ sơ họp, nhật ký sử dụng (08/12/2026, bản 0.13.17)
 
 Căn cứ: sau họp thật 08/12 chủ dự án chọn trong danh sách chức năng: vào họp (tự vào Meet, canh màn hình tự bật, cửa sổ Meet chống đen — "chọn hướng theo dõi được mà không báo che", ghi micro Tôi); trong họp (Claude Doc trực tiếp, lô 20 giây, "chỉ giữ module dịch Lào như thường lệ, không bật thêm Thái", "ghi nhớ thói quen của từng chỗ … bật hoặc tắt các chức năng không dùng"); sau họp (tách việc của chủ máy, ghi sổ chờ lên app, báo người giao việc, nháp gửi nhóm; "ghi sổ là ghi ứng dụng đang có nhật ký sử dụng" theo quy định báo cáo trợ lý AI); "Xanh thì làm luôn" cho gộp, cài, push đợt này.
