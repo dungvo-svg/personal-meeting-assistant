@@ -4,7 +4,7 @@ Trợ lý họp chạy trên máy của owner. **Claude trong phiên làm việc
 
 - **Định hướng hiện hành:** [docs/PRODUCT_BASELINE.md](docs/PRODUCT_BASELINE.md) (v0.12). Quyết định có nguồn: [docs/DECISION_LOG.md](docs/DECISION_LOG.md).
 - **Cách họp:** quy trình nằm trong công cụ: `pma guide` (file [guide/hop.md](guide/hop.md)). Skill [`hop`](.claude/skills/hop/SKILL.md) chỉ trỏ tới đó, nên chép nguyên skill sang dự án khác là dùng được (OWN-033). Owner gõ `/hop` kèm link + nội dung họp, Claude làm phần còn lại.
-- **Máy mới / kiểm máy:** `pma doctor` liệt kê cái gì có, cái gì thiếu và cách sửa (chỉ đọc). Chỉ có CLI `pma`, không có MCP (OWN-035).
+- **Máy mới / kiểm máy:** `pma doctor` liệt kê cái gì có, cái gì thiếu và cách sửa (chỉ đọc). Chỉ có CLI `pma`, không có MCP (OWN-035). Tên cũ "MCP họp" / "MCP cho họp Zoom" vẫn được dùng để gọi chính công cụ này; nó không phải connector meetings ("Add Claude") của claude.ai (xem "Tên gọi" trong [guide/hop.md](guide/hop.md)).
 - **Kiến trúc và quy ước file:** [docs/PLAN_0_11.md](docs/PLAN_0_11.md); thay đổi 0.12: [docs/PLAN_0_12.md](docs/PLAN_0_12.md).
 - **Thay đổi theo bản:** [CHANGELOG.md](CHANGELOG.md).
 - **Tài liệu cũ** (bảng dịch trực tiếp, pilot 26/10, MCP…): [docs/history/](docs/history/). Chỉ để tra lại.

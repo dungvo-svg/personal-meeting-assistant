@@ -1,6 +1,6 @@
 ---
 name: hop
-description: Trợ lý họp chạy trên máy. Claude dùng bộ công cụ `pma` để phục vụ người dùng trong cuộc họp Zoom/Google Meet nói tiếng Việt, Lào, Thái — chuẩn bị context trước họp, ghi âm cả buổi (WAV), theo dõi trong một phiên trung tâm (tổng hợp, chat với người dùng; dịch thô Lào/Thái chạy nền khi được bật), tự nghe lại chỗ chưa rõ, sau họp làm RAW + SUMMARY + TASKS. Dùng khi người dùng gửi link Zoom/Meet kèm nội dung họp, nói "nghe họp", "vào họp", "theo dõi cuộc họp", gõ /hop, hoặc muốn phát lại một file ghi hình họp.
+description: Trợ lý họp chạy trên máy. Claude dùng bộ công cụ `pma` để phục vụ người dùng trong cuộc họp Zoom/Google Meet nói tiếng Việt, Lào, Thái — chuẩn bị context trước họp, ghi âm cả buổi (WAV), theo dõi trong một phiên trung tâm (tổng hợp, chat với người dùng; dịch thô Lào/Thái chạy nền khi được bật), tự nghe lại chỗ chưa rõ, sau họp làm RAW + SUMMARY + TASKS. Dùng khi người dùng gửi link Zoom/Meet kèm nội dung họp, nói "nghe họp", "vào họp", "theo dõi cuộc họp", "dùng MCP họp" / "MCP cho họp Zoom" (tên cũ của chính công cụ này, không phải connector meetings "Add Claude" của claude.ai), gõ /hop, hoặc muốn phát lại một file ghi hình họp.
 ---
 
 # Trợ lý họp (`pma`)
