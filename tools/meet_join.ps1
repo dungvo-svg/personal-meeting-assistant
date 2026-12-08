@@ -45,6 +45,18 @@ function Test-MeetTabName([string]$name, [string]$meetCode) {
   return $null
 }
 function Test-MeetUrl([string]$url, [string]$meetCode) { return [bool]($url -and $meetCode -and $url -match ('meet\.google\.com/' + [regex]::Escape($meetCode) + '(?:[/?#]|$)')) }
+# What to do about captions in the call (0.13.17: captions sometimes ended "off" because the result was emitted after 3 tries while
+# the page had not yet shown the change; running join again turned them on). 'done' = report now (captions on, tries used up, or
+# nothing to press for too long); 'press' = the "turn on captions" button is there; 'menu' = open the captions menu; 'wait' = read the
+# page again, do not report yet. A toggle is pressed only while the page shows its "turn on" name, so it is never pressed twice
+# without the page showing the change.
+function Get-CaptionStep([bool]$ccOn, [int]$tries, [bool]$hasOnButton, [bool]$hasMenu, [int]$waits, [int]$maxTries = 6, [int]$maxWaits = 8) {
+  if ($ccOn -or $tries -ge $maxTries) { return 'done' }
+  if ($hasOnButton) { return 'press' }
+  if ($hasMenu) { return 'menu' }
+  if ($waits -ge $maxWaits) { return 'done' }
+  return 'wait'
+}
 if ($Library) { return }
 
 $code = ([regex]::Match($Link, 'meet\.google\.com/([a-z]{3}-[a-z]{4}-[a-z]{3})')).Groups[1].Value
@@ -143,7 +155,7 @@ if (-not $tab) {
 }
 
 $deadline = (Get-Date).AddSeconds($TimeoutSec)
-$state = @{ ccTries = 0; micAt = [datetime]::MinValue; camAt = [datetime]::MinValue; joinPressed = $false; micTurnedOff = $false; camTurnedOff = $false; ccTurnedOn = $false; noticesClosed = 0; waitingSaid = $false }
+$state = @{ ccTries = 0; ccWaits = 0; micAt = [datetime]::MinValue; camAt = [datetime]::MinValue; joinPressed = $false; micTurnedOff = $false; camTurnedOff = $false; ccTurnedOn = $false; noticesClosed = 0; waitingSaid = $false }
 $last = $null; $toggled = $false
 while ((Get-Date) -lt $deadline) {
   Start-Sleep -Milliseconds 1200
@@ -192,13 +204,18 @@ while ((Get-Date) -lt $deadline) {
   }
   # In the call: captions on, then done.
   $ccOn = [bool]($names | Where-Object { $_ -match $CC_OFF })
-  if (-not $ccOn -and $state.ccTries -lt 3) {
+  if (-not $ccOn) {
     $cc = $buttons | Where-Object { $_.Current.Name -match $CC_ON } | Select-Object -First 1
-    if ($cc) { if (Press $cc) { $state.ccTries++; $state.ccTurnedOn = $true; Emit @{ event = 'captions_on' } }; continue }
     # Meet 2026: "Phụ đề và bản dịch" opens a small menu that holds "Bật phụ đề"; open it, the next tick presses the item.
     $menu = $buttons | Where-Object { $_.Current.Name -match $CC_MENU } | Select-Object -First 1
-    $p = $null
-    if ($menu -and $menu.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$p)) { $p.Expand(); $state.ccTries++; Emit @{ event = 'captions_menu' }; continue }
+    $step = Get-CaptionStep $ccOn $state.ccTries ([bool]$cc) ([bool]$menu) $state.ccWaits
+    if ($step -eq 'press') { if (Press $cc) { $state.ccTries++; $state.ccTurnedOn = $true; Emit @{ event = 'captions_on' }; Start-Sleep -Milliseconds 1500 }; continue }
+    if ($step -eq 'menu') {
+      $p = $null
+      if ($menu.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$p)) { $p.Expand(); $state.ccTries++; Emit @{ event = 'captions_menu' }; Start-Sleep -Milliseconds 1500; continue }
+      $state.ccWaits++; continue
+    }
+    if ($step -eq 'wait') { $state.ccWaits++; continue }
   }
   $micOff = [bool]($names | Where-Object { $_ -match $MIC_ON })
   $title = $tab.title

@@ -2,7 +2,7 @@
 // opens the link in the owner's work profile, turns microphone and camera off, joins, turns captions on and keeps the tab in front.
 // The Chrome profile is the owner's choice, kept on this machine only (data dir/meet.json): picked once by --profile <folder> or by
 // --account <start of the account e-mail>; the e-mail itself is never stored in the repository.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -57,4 +57,22 @@ export async function meetJoin(root: string, dataDir: string, link: string, ask:
     });
     child.on('close', () => resolve(result ?? { ok: false, error: 'MEET_TOOL_NO_RESULT' }));
   });
+}
+
+// Chrome stops painting a window's video while other windows fully cover it (native window occlusion), so the screen watcher gets
+// black share frames whenever the owner works in another app (meetings 03/12, 07/12, 08/12). tools/chrome_flags.ps1 checks whether the
+// running Chrome has `--disable-features=CalculateNativeWinOcclusion`, adds it to the user's Chrome shortcuts and creates the user's own
+// "Chrome - hop PMA" Start-menu shortcut with it (a Chrome pinned from its window has no .lnk to edit), all backed up for --undo. It never closes or restarts Chrome: the flag holds from the next time Chrome is opened from a shortcut.
+export function chromeFlags(root: string, mode: 'check' | 'setup' | 'dry-run' | 'undo', backupDir?: string): any {
+  if (process.env.PMA_TEST_MODE === '1' && !process.env.PMA_CHROME_FLAGS_ROOTS) return { skipped: 'test mode' };
+  const script = join(root, 'tools', 'chrome_flags.ps1');
+  if (!existsSync(script)) return { error: 'CHROME_FLAGS_TOOL_MISSING: ' + script };
+  const args = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script,
+    ...(mode === 'check' ? ['-Check'] : mode === 'undo' ? ['-Undo'] : ['-Setup', ...(mode === 'dry-run' ? ['-DryRun'] : [])]),
+    ...(mode !== 'check' && backupDir ? ['-BackupDir', backupDir] : []),
+    ...(process.env.PMA_CHROME_FLAGS_ROOTS ? ['-Roots', process.env.PMA_CHROME_FLAGS_ROOTS] : [])];
+  const r = spawnSync('powershell', args, { encoding: 'utf8', windowsHide: true, timeout: 60000 });
+  const line = String(r.stdout ?? '').split(/\r?\n/).map(l => l.trim()).filter(l => l.startsWith('{')).pop();
+  if (!line) return { error: `CHROME_FLAGS_NO_RESULT: ${String(r.stderr ?? '').trim().slice(0, 200) || r.error?.message || 'không có kết quả'}` };
+  try { return JSON.parse(line); } catch { return { error: 'CHROME_FLAGS_BAD_RESULT: ' + line.slice(0, 200) }; }
 }

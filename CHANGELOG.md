@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.13.17 — 08/12/2026 (mặc định mỗi buổi, hồ sơ từng loại họp, nhật ký sử dụng, ảnh share không còn đen)
+
+Sau họp thật 08/12, chủ dự án chọn các chức năng bật mặc định mỗi buổi và giao sửa các lỗi gặp ở ba buổi 03, 07, 08/12.
+
+- **Mặc định của chủ máy** (`src/profiles.ts`): tiếng vi, lo (Lào giữ, không bật Thái), lô 20 giây cho phiên trung tâm, canh màn hình tự bật, Claude Doc trực tiếp, không bật agent dịch nền.
+- **Hồ sơ họp** `pma profile [list|show|set|remove]`: mỗi loại họp nhớ ngôn ngữ, lô, Doc, canh màn hình, dịch nền, mục đích, việc của ai tách riêng, nơi soạn nháp gửi biên bản, dự án app và các thói quen đã ghi. Lưu ở thư mục dữ liệu, không vào git. `pma start` chọn hồ sơ khớp tên họp/nội dung/link (chỉ khớp nguyên từ, không dấu; từ dài nhất thắng) hoặc `--profile`, in `HỒ SƠ HỌP`, và nhớ hồ sơ của phiên cho `listen`/`meet join`.
+- **Canh màn hình tự bật** ở `pma listen` và khi `pma meet join` báo `SẴN SÀNG`, trừ khi hồ sơ tắt. Ba buổi liền chủ máy phải nhắc.
+- **Nhật ký sử dụng** (`src/usage.ts`, `pma usage [--month] [--json]`): theo quy định báo cáo trợ lý AI của công ty, mỗi trợ lý tự ghi số lần dùng và số dòng xử lý. Một dòng JSON cho mỗi `stop`, `summary`, `minutes`, `tasks`, `meet join`, chỉ số đếm; báo cáo tháng theo ngày giờ Lào, mỗi buổi tính bản ghi cuối.
+- **`pma start --help` mở một phiên thật** (08/12): `--help`/`-h` và `pma help <lệnh>` chỉ in trợ giúp; `start` từ chối cờ lạ (`START_UNKNOWN_FLAG`) và hồ sơ không có (`PROFILE_UNKNOWN`) trước khi mở phiên. `--no-select` cũ được nhận và không làm gì.
+- **Ảnh share đen** (`tools/meeting_screen.ps1`): ảnh đầu mỗi lượt chia sẻ/đổi người trình bày là đen, và khi cửa sổ Meet bị che thì Chrome ngừng vẽ video. Chữ ký tối (trung bình < 20 và ≥ 90% ô < 25) được coi như vùng trống: không lưu ảnh, tính vào `MÀN HÌNH ẨN` với lý do "tối (đang tải hoặc cửa sổ Meet bị che)". Lượt chủ máy tự trình bày cũng bỏ ảnh tối.
+- **Chống đen tận gốc** (`tools/chrome_flags.ps1`, `pma meet setup [--dry-run|--undo]`): tạo lối tắt riêng của người dùng "Chrome - hop PMA" (Start) có `--disable-features=CalculateNativeWinOcclusion`, và thêm cờ vào các lối tắt Chrome của người dùng (Quick Launch/thanh tác vụ, Start, Desktop); lưu bản cũ kèm manifest để trả lại. Trên máy thật 08/12 Chrome ghim từ cửa sổ không có lối tắt nào để sửa, còn lối tắt chung của máy cần quyền quản trị, nên lối tắt riêng là đường vào chắc chắn. Có hiệu lực từ lần Chrome đóng hẳn rồi mở lại từ lối tắt đó; công cụ không đóng Chrome. `meet join` báo Chrome đang chạy có cờ chưa (`chongDen`).
+- **Phụ đề Meet đôi khi chưa bật** (`tools/meet_join.ps1`): quyết định bước phụ đề tách thành `Get-CaptionStep`; thử tới 6 lần, chờ 1,5 giây sau mỗi lần bấm, không báo kết quả khi phụ đề còn tắt mà còn lượt thử.
+- `guide/hop.md`: mặc định mỗi buổi, hồ sơ họp và cách học thói quen, canh màn hình tự bật, ảnh đen và `meet setup`, lô 20 giây, Claude Doc mặc định, nhật ký sử dụng.
+- Test: `tests/profiles_usage.test.mjs`, `tests/chrome_flags.test.mjs`, thêm ở `tests/screen_meet.test.mjs`, `tests/meet.test.mjs`. 410/410 xanh. Chưa kiểm ở họp thật; `meet setup` chưa chạy trên lối tắt thật trong test.
+
 ## 0.13.16 — 01/12/2026 (nghe tới khi kết thúc hoặc họp im lặng; vào được phòng Meet tạo từ lịch)
 
 Họp thật 01/12 (cải cách kế toán của một pháp nhân khác trong nhóm): `pma meet join` không vào được phòng, phần canh màn hình báo dồn, và chủ dự án dặn: "nghe đến khi nhận lệnh kết thúc hoặc họp im lặng", "họp im lặng -> chỉ khi cuộc họp thật sự bắt đầu".

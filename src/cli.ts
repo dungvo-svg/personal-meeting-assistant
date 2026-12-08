@@ -13,10 +13,14 @@ import { ackOf, foldRuns, isHallucination, micLabel, readingLines, wrapLine } fr
 import { DEFAULT_SILENCE_MINUTES, newSilence, noteItems, silenceDue } from './silence.js';
 import { captionLine, captionSpeakersOf, captionsDuring, lineTimes, loadNames, meetCaptions, saveName, screenEvents, screenLine, screenStatus, speakersOf, startWatcher, stopWatcher, type CaptionLine } from './screen.js';
 import { lineSpeakers, repickByCaption, repickBySpeaker, type ParticipantLike } from './speakers.js';
-import { meetJoin } from './meet.js';
+import { meetJoin, chromeFlags } from './meet.js';
+import { effective, loadProfiles, matchProfile, profileLine, profileOfSession, rememberForSession, removeProfile, setProfile } from './profiles.js';
+import { logUsage, readUsage, usageReport, usageText } from './usage.js';
 
 const USAGE = `pma — trợ lý họp chạy trên máy
-  pma start [--title T] [--agenda TEXT | --agenda-file F] [--link ZOOM_HOẶC_MEET_URL] [--languages vi,lo,th] [--me "Tên tôi"] [--at HH:MM] [--purpose thong-bao|huong-dan|giao-viec|ban-quyet-dinh] [--hotwords] [--participants p.json]
+  pma start [--title T] [--agenda TEXT | --agenda-file F] [--link ZOOM_HOẶC_MEET_URL] [--languages vi,lo,th] [--me "Tên tôi"] [--at HH:MM] [--purpose thong-bao|huong-dan|giao-viec|ban-quyet-dinh] [--hotwords] [--participants p.json] [--profile TÊN]
+                                   MỞ PHIÊN HỌP THẬT (cờ lạ bị từ chối trước khi mở; trợ giúp: pma help start). Mặc định của chủ máy: tiếng vi,lo (không Thái), lô 20 giây,
+                                   canh màn hình tự bật, Claude Doc trực tiếp; hồ sơ họp khớp tên/nội dung/link (pma profile) đổi các mặc định đó; cờ của start thắng hồ sơ
                                    --link: Zoom (zoom.us/j/...) hoặc Google Meet (meet.google.com/abc-defg-hij)
                                    --me: tên người dùng (nhớ cho lần sau); --at: giờ họp theo lịch, để báo cáo ghi độ phủ
                                    --hotwords: đưa bảng tên cho bộ nghe làm từ khóa (MẶC ĐỊNH TẮT: đo 23/11 cho thấy làm bịa tên và đổi chữ ở đa số đoạn; bật chỉ khi đã đo lại)
@@ -47,6 +51,12 @@ const USAGE = `pma — trợ lý họp chạy trên máy
   pma screen start|stop|status     canh cửa sổ Zoom hoặc Google Meet (tự nhận; --mode auto|zoom|meet để ép; chỉ đọc, chạy trên máy): ai chia sẻ màn hình và lúc nào, ai Zoom đánh dấu đang nói
                                    (tên vào dòng chữ: [Tên]), ảnh màn hình chia sẻ khi nội dung đổi; lưu cạnh WAV trong screen/
   pma screen name "<tên máy đọc>" "<tên đúng>"   sửa tên OCR đọc sai/mất dấu cho cuộc họp này (các biến thể gần giống cũng theo)
+  pma profile [list] | profile show <tên> | profile set <tên> [--match "từ1,từ2"] [--languages vi,lo] [--batch 20] [--doc on|off] [--screen on|off] [--translate on|off]
+                                   [--purpose …] [--mine "việc của ai tách riêng"] [--share <chat id>] [--app "dự án trên app"] [--note "thói quen"] | profile remove <tên>
+                                   hồ sơ từng loại họp (lưu trên máy này, không vào git): pma start tự chọn hồ sơ khớp và in HỒ SƠ HỌP
+  pma usage [--month YYYY-MM] [--json]   nhật ký sử dụng (chỉ số đếm: buổi họp, ngày có thao tác, dòng chữ, biên bản, việc) cho báo cáo trợ lý AI
+  pma meet setup [--dry-run | --undo]   Chrome thôi ngừng vẽ khi cửa sổ bị che: tạo lối tắt "Chrome - hop PMA" (Start) có --disable-features=CalculateNativeWinOcclusion
+                                   và thêm cờ vào lối tắt Chrome của người dùng (có bản lưu); có hiệu lực khi Chrome đóng hẳn rồi mở lại từ lối tắt đó; không đóng Chrome hộ
   pma guide [dich]               quy trình họp của bản pma đang cài (kỹ năng hop chỉ trỏ tới đây); dich: phần cho agent dịch nền
   pma brief [--session ID]         context trước họp cho phiên Claude mới (≤ 2 KB): tôi là ai, họp gì, người dự, tên dễ nghe sai, một dòng tình trạng; chỉ đọc
   pma me --on | --off | --auto     micro "Tôi" đang bật/tắt khi máy không tự đọc được (ghi vào timeline, by:manual); --auto trả lại cho máy đọc
@@ -58,7 +68,7 @@ const USAGE = `pma — trợ lý họp chạy trên máy
   pma listen                       bật nhận dạng chữ (ASR), chờ tới LISTENING; bộ nghe đuổi kịp từ giây đầu của bản ghi. Không giới hạn thời lượng.
                                    Bản ghi âm (WAV) là hộp đen của cả buổi: ghi từ lúc có nguồn loa tới pma stop, giữ trên máy này (không gửi đi) cho tới
                                    khi bạn tự xoá bằng pma audio purge. Micro "Tôi" luôn ghi (tiếng loa lọt vào micro bị bỏ); không muốn thì pma select --no-mic
-  pma follow [--batch 15] [--max 40] [--after N] [--as TÊN] [--no-notes] [--silence-stop 10]   in text mới theo lô (mỗi đoạn một dòng), dùng với Monitor; tự thoát ở phút 29 và in BẬT LẠI; chinh in IM LẶNG khi họp đã bắt đầu rồi im lặng N phút (0 = tắt); phiên --as khác chinh gửi lô ngay khi có dòng lo/th
+  pma follow [--batch 20] [--max 40] [--after N] [--as TÊN] [--no-notes] [--silence-stop 10]   in text mới theo lô (mỗi đoạn một dòng), dùng với Monitor; tự thoát ở phút 29 và in BẬT LẠI; chinh in IM LẶNG khi họp đã bắt đầu rồi im lặng N phút (0 = tắt); phiên --as khác chinh gửi lô ngay khi có dòng lo/th
                                    mỗi vai chỉ một tiến trình theo dõi (khoá 90 s): vai đang có người theo dõi thì CHỜ tới 100 s rồi DỪNG; vai khác chinh chỉ nhận chữ được phép chiếu (không có tiếng micro tắt/không rõ),
                                    bật lại mà còn hơn --max đoạn chưa chiếu thì in BỎ QUA #a–#b (không kèm chữ) và chỉ chiếu --max đoạn cuối; chinh không bao giờ bị bỏ
                                    --as: tên người theo dõi (mặc định chinh; hai phiên cùng theo dõi thì mỗi phiên một tên, vd. dich), mỗi tên giữ con trỏ đọc riêng
@@ -111,6 +121,32 @@ function options(argv: string[]) {
 const draftFlags = (flags: Record<string, string>) => { const base = flags.base ?? flags['expect-revision']; return { ...(flags.receipt ? { receipt: flags.receipt } : {}), ...(flags.key ? { idempotencyKey: flags.key } : {}), ...(base !== undefined ? { expectedRevision: Number(base) } : {}) }; };
 // --no-mic / --mic change the session's choice (kept until changed again); neither keeps it.
 const micFlag = (flags: Record<string, string>) => flags['no-mic'] === 'true' ? { mic: false } : flags.mic === 'true' ? { mic: true } : {};
+// Flags `pma start` knows; anything else is refused before a session exists.
+const START_FLAGS = new Set(['title', 'agenda', 'agenda-file', 'link', 'languages', 'me', 'at', 'purpose', 'hotwords', 'participants', 'no-mic', 'profile', 'no-select' /* old scripts; does nothing */]);
+// The lines of USAGE about one command (`pma help start`, `pma start --help`).
+function helpOf(command: string) {
+  const picked: string[] = []; let on = false;
+  for (const line of USAGE.split('\n').slice(1)) {
+    const head = line.match(/^  pma ([a-z-]+)/);
+    if (head) on = head[1] === command || new RegExp(`\\| ${command}( |$)`).test(line);
+    if (on) picked.push(line);
+  }
+  return picked.length ? picked.join('\n') : USAGE;
+}
+// The screen watcher starts with the meeting unless the meeting's profile turned it off (owner 08/12: "default of every meeting").
+function autoScreen(status: any): any {
+  if (process.env.PMA_TEST_MODE === '1' || process.env.PMA_NO_SCREEN === '1' || process.platform !== 'win32') return undefined;
+  const dir: string | undefined = status?.audio?.dir; const id: string | undefined = status?.session?.id;
+  if (!dir || !id || status.session.ended) return undefined;
+  if (!profileOfSession(dataDir, id).screen) return { started: false, why: 'hồ sơ họp tắt canh màn hình' };
+  try { return startWatcher(ROOT, dir, id); } catch (error: any) { return { started: false, error: String(error?.message ?? error) }; }
+}
+// One usage-log line per saved report; the session is the one named, else the open (or last) one.
+async function usageOf(kind: 'summary' | 'tasks' | 'minutes', result: any, flags: Record<string, string>, counts: { chars?: number; count?: number }) {
+  if (!(result?.saved === true || (typeof result?.saved === 'number' && result.saved > 0))) return;
+  const status = await call('status').catch(() => null);
+  logUsage(dataDir, { kind, sessionId: flags.session || status?.session?.id, me: status?.me, ...counts });
+}
 const list = (value?: string) => value ? value.split(',').map(v => Number(v.trim())).filter(Number.isInteger) : [];
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..').split('\\').join('/');
 // guide/hop.md with the full path of this installed pma, so its commands run from any folder; `dich`: the background translator part.
@@ -425,13 +461,26 @@ async function main() {
   const [command, ...rest] = process.argv.slice(2);
   const { positional, flags } = options(rest);
   const session = flags.session ? { sessionId: flags.session } : {};
+  // 08/12: `pma start --help` opened a real (empty) meeting. Any command with --help/-h, or `pma help <command>`, only prints help.
+  if (command && command !== 'glossary' && command !== 'help' && (flags.help !== undefined || rest.includes('-h'))) return console.log(helpOf(command));
+  if (command === 'help') return console.log(positional[0] ? helpOf(positional[0]) : USAGE);
   switch (command) {
     case 'start': {
+      // A flag start does not know stops here, before any session exists (08/12: a stray --help opened a meeting).
+      const unknown = Object.keys(flags).filter(k => !START_FLAGS.has(k));
+      if (unknown.length) { out({ error: `START_UNKNOWN_FLAG: ${unknown.map(k => '--' + k).join(', ')} — chưa mở phiên nào`, hint: 'pma help start' }); process.exitCode = 1; return; }
       // The participants file is read first: a bad file stops here, before any session exists.
       const listed = flags.participants ? jsonOf(flags.participants, 'danh sách người dự') : undefined;
+      // The meeting's profile (pma profile): asked by name, else matched from the title, agenda and link; flags given here win.
+      const profiles = loadProfiles(dataDir);
+      const chosen = flags.profile ? profiles.find(p => p.name.toLowerCase() === flags.profile.toLowerCase()) : matchProfile(profiles, { title: flags.title, agenda: agenda(flags), link: flags.link });
+      if (flags.profile && !chosen) { out({ error: `PROFILE_UNKNOWN: không có hồ sơ "${flags.profile}" — chưa mở phiên nào`, profiles: profiles.map(p => p.name) }); process.exitCode = 1; return; }
+      const plan = effective(chosen);
+      if (languagesOf(flags)) plan.languages = languagesOf(flags)!;
+      if (flags.purpose === undefined && plan.purpose) flags.purpose = plan.purpose;
       // The machine must serve the meeting (owner 21/11, tools/hardware.py): not enough hardware, or Lao wanted where the Lao model
       // cannot run or is not installed, refuses here, before any session or recording exists.
-      const hw = hardwareVerdict(languagesOf(flags) ?? ['vi', 'lo', 'th']);
+      const hw = hardwareVerdict(plan.languages);
       if (hw && (hw.tier === 'khong-du' || hw.tier === 'unknown' || hw.meeting?.ok === false)) {
         const lao = (hw.meeting?.refused ?? []).includes('lo');
         const hint = hw.tier === 'unknown' ? 'pma doctor để xem thiếu gì'
@@ -441,14 +490,17 @@ async function main() {
         out({ error: 'HARDWARE_NOT_ENOUGH', tier: hw.tier, label: hw.label, reasons: hw.reasons ?? [hw.error], refusedLanguages: hw.meeting?.refused ?? [], hint });
         process.exitCode = 1; return;
       }
-      const status = await call('prepare', { title: flags.title, agenda: agenda(flags), languages: languagesOf(flags), me: flags.me, at: flags.at, ...(flags['no-mic'] === 'true' ? { mic: false } : {}), ...(flags.purpose !== undefined ? { purpose: flags.purpose === 'true' ? '' : flags.purpose } : {}), ...(flags.hotwords === 'true' ? { hotwords: true } : {}) });
+      const status = await call('prepare', { title: flags.title, agenda: agenda(flags), languages: plan.languages, me: flags.me, at: flags.at, ...(flags['no-mic'] === 'true' ? { mic: false } : {}), ...(flags.purpose !== undefined ? { purpose: flags.purpose === 'true' ? '' : flags.purpose } : {}), ...(flags.hotwords === 'true' ? { hotwords: true } : {}) });
       // Right after the session exists; a list the runtime refuses is reported, the session stays open.
       const people = listed ? await attach('participants', { participants: listed }).catch(error => ({ error: String(error?.message ?? error) })) : undefined;
       const opened = flags.link ? await call('open', { url: flags.link }) : undefined;
       const load = status.expectedLoadSeconds ? `, lần trước mất khoảng ${Math.round(status.expectedLoadSeconds)} giây` : '';
       // The recorder starts by itself when the speaker of the last session is still there (profile.json): pma status shows recorder.state.
       const source = status.rememberedSpeaker ? `Đang dò nguồn loa đã nhớ từ lần trước ("${status.rememberedSpeaker}"): nếu còn thì bộ ghi âm tự chạy (pma status → recorder.state RECORDING), không cần select; nếu không: pma sources → hỏi người dùng → pma select <index> (bắt đầu ghi âm cả buổi). Rồi pma listen → Monitor "pma follow"` : 'pma sources → hỏi người dùng → pma select <index> (bắt đầu ghi âm cả buổi) → pma listen → Monitor "pma follow"';
-      return out({ ...status, opened, ...(people ? { participants: people } : {}), next: `Mô hình đang nạp sẵn, chữ chưa chạy tới khi pma listen (WARMING${load}). ${source} (micro "Tôi" luôn ghi)` + (status.me ? '' : '. Chưa biết tên người dùng: thêm --me "Tên" ở lần start sau.') });
+      if (status.session?.id) { try { rememberForSession(dataDir, status.session.id, { ...plan, ...(status.me ? { me: status.me } : {}) }); } catch { /* the meeting goes on with the defaults */ } }
+      const followCmd = `pma follow --batch ${plan.batch}`;
+      const extra = (plan.screen ? '; canh màn hình tự bật ở pma listen / pma meet join' : '') + (plan.doc ? '; Claude Doc trực tiếp: BẬT' : '');
+      return out({ ...status, opened, ...(people ? { participants: people } : {}), profile: plan, profileLine: profileLine(plan), next: `Mô hình đang nạp sẵn, chữ chưa chạy tới khi pma listen (WARMING${load}). ${source.replace('Monitor "pma follow"', `Monitor "${followCmd}"`)} (micro "Tôi" luôn ghi)${extra}` + (status.me ? '' : '. Chưa biết tên người dùng: thêm --me "Tên" ở lần start sau.') });
     }
     case 'participants': {
       if (!flags.file) throw new Error('pma participants --file p.json');
@@ -536,7 +588,8 @@ async function main() {
       // Model load took up to ~3 minutes on 30/10; wait for it instead of reporting a failure.
       const deadline = Date.now() + 300000; let status = await call('status');
       while (['WARMING', 'WARM_READY', 'LOADING_ASR', 'WAITING_FOR_SOURCE'].includes(status.captureState) && Date.now() < deadline) { await new Promise(r => setTimeout(r, 1500)); status = await call('status'); }
-      return out({ captureState: status.captureState, lastError: status.lastError, recorder: status.recorder, device: status.armedDevice?.name, mic: status.captureInfo?.micDevice ?? undefined, micWhy: status.captureInfo?.micDevice ? micWhy(status.captureInfo.micSelectedBy) : status.captureInfo?.micError, modelLoadSeconds: status.captureInfo?.modelLoadSeconds, audio: status.audio ? { dir: status.audio.dir, note: 'Bản ghi âm cả buổi nằm trên máy này (WAV ~0,8 GB/giờ), giữ cho tới khi bạn tự xoá bằng pma audio purge; meeting-mix.wav được ghép khi pma stop' } : 'chưa có file âm thanh: bộ ghi âm chưa chạy (cần pma select <index> trước)', next: status.captureState === 'LISTENING' ? 'Monitor "pma follow"' : 'kiểm tra nguồn' });
+      const screen = autoScreen(status);
+      return out({ ...(screen ? { screen } : {}), captureState: status.captureState, lastError: status.lastError, recorder: status.recorder, device: status.armedDevice?.name, mic: status.captureInfo?.micDevice ?? undefined, micWhy: status.captureInfo?.micDevice ? micWhy(status.captureInfo.micSelectedBy) : status.captureInfo?.micError, modelLoadSeconds: status.captureInfo?.modelLoadSeconds, audio: status.audio ? { dir: status.audio.dir, note: 'Bản ghi âm cả buổi nằm trên máy này (WAV ~0,8 GB/giờ), giữ cho tới khi bạn tự xoá bằng pma audio purge; meeting-mix.wav được ghép khi pma stop' } : 'chưa có file âm thanh: bộ ghi âm chưa chạy (cần pma select <index> trước)', next: status.captureState === 'LISTENING' ? `Monitor "pma follow --batch ${profileOfSession(dataDir, status.session?.id).batch}"` : 'kiểm tra nguồn' });
     }
     case 'follow': return follow(flags);
     case 'job': {
@@ -599,13 +652,25 @@ async function main() {
     case 'status': return out(await inspect());
     case 'meet': {
       // Join a Google Meet call in the owner's work profile: mic and camera off, join, captions on, tab in front (tools/meet_join.ps1).
-      if (positional[0] !== 'join' || !positional[1]) { console.log('pma meet join "<link Meet>" [--account <đầu email công việc> | --profile "<thư mục hồ sơ Chrome>"] [--timeout 180]'); return; }
+      if (positional[0] === 'setup') {
+        const mode = flags.undo === 'true' ? 'undo' : flags['dry-run'] === 'true' ? 'dry-run' : 'setup';
+        const r = chromeFlags(ROOT, mode, join(dataDir, 'chrome-shortcuts-backup'));
+        process.exitCode = r.error ? 1 : 0;
+        return out({ ...r, next: r.error ? undefined : mode === 'undo' ? 'Lối tắt Chrome đã trả lại như cũ' : mode === 'dry-run' ? 'Chưa đổi gì (thử)' : 'Có hiệu lực khi Chrome được đóng hẳn (mọi cửa sổ) rồi mở lại từ lối tắt "Chrome - hop PMA" trong Start (ghim lối tắt này lên thanh tác vụ thay cho Chrome đang ghim); công cụ không đóng Chrome hộ' });
+      }
+      if (positional[0] !== 'join' || !positional[1]) { console.log('pma meet join "<link Meet>" [--account <đầu email công việc> | --profile "<thư mục hồ sơ Chrome>"] [--timeout 180]\npma meet setup [--dry-run | --undo]'); return; }
       const r = await meetJoin(ROOT, dataDir, positional[1], { profile: flags.profile, account: flags.account, ...(flags.timeout ? { timeout: Number(flags.timeout) } : {}) });
       const line = r.ok
         ? `SẴN SÀNG: đã vào phòng ${r.code}; micrô ${r.micOff ? 'TẮT' : 'KHÔNG TẮT ĐƯỢC — báo người dùng'}; phụ đề ${r.captions ? 'BẬT' : 'CHƯA BẬT — bật CC bằng tay'}; tab Meet ${r.front ? 'đang hiện' : 'chưa hiện'}`
         : r.error === 'DENIED' ? 'KHÔNG VÀO ĐƯỢC: người tổ chức từ chối cho vào' : r.error === 'TIMEOUT' ? `CHƯA VÀO ĐƯỢC sau thời gian chờ${r.waitingHost ? ': vẫn đang chờ người tổ chức cho vào' : r.joinPressed ? '' : ': chưa bấm được nút tham gia'}` : 'LỖI: ' + r.error;
       process.exitCode = r.ok ? 0 : 1;
-      return out({ ...r, line });
+      const now = await call('status').catch(() => null);
+      logUsage(dataDir, { kind: 'meet_join', sessionId: now?.session?.id, me: now?.me, ok: !!r.ok });
+      const screen = r.ok ? autoScreen(now) : undefined;
+      // The share video goes black while the Meet window is covered, unless Chrome runs without native occlusion (pma meet setup).
+      const flagged: any = r.ok ? chromeFlags(ROOT, 'check') : undefined;
+      const chongDen = !flagged || flagged.error || !flagged.running ? undefined : flagged.flagged ? 'Chrome đang chạy với cờ chống đen' : 'Chrome chưa chạy với cờ chống đen: màn hình chia sẻ sẽ đen khi cửa sổ Meet bị che. Chạy pma meet setup một lần (nếu chưa), rồi khi tiện đóng hẳn Chrome và mở lại';
+      return out({ ...r, line, ...(screen ? { screen } : {}), ...(chongDen ? { chongDen } : {}) });
     }
     case 'screen': {
       // The screen watcher of the open meeting (Zoom window, read only): who shares, who Zoom outlines as speaking, frames.
@@ -642,7 +707,15 @@ async function main() {
       return out({ removed: r.removed.length, kept: r.kept, freedMb: megabytes(r.freedBytes) });
     }
     // Stop = recorder stops, ASR drains, the mix is made, then RAW: minutes on a long meeting, so wait much longer than usual.
-    case 'stop': { const r = await reach('finish', session, 20 * 60000); return out({ session: r.session, raw: r.raw, audio: r.audio?.mix, ...(r.unfinished?.length ? { unfinished: r.unfinished } : {}), ...(r.decisions?.length ? { decisions: r.decisions } : {}), next: 'pma coverage (chỗ chưa nghe rõ → pma recheck) → pma read → viết SUMMARY.md + tasks.json → pma summary / pma tasks' }); }
+    case 'stop': {
+      // No status call here: with no host running, stop must not start one (tests/no_self_stop, machine).
+      const r = await reach('finish', session, 20 * 60000);
+      if (r.session?.id) {
+        const minutes = r.session.created && r.session.ended ? Math.round((Date.parse(r.session.ended) - Date.parse(r.session.created)) / 60000) : undefined;
+        logUsage(dataDir, { kind: 'meeting', sessionId: r.session.id, me: profileOfSession(dataDir, r.session.id).me, profile: profileOfSession(dataDir, r.session.id).name || undefined, minutes, lines: r.raw?.sourceCount ?? 0 });
+      }
+      return out({ session: r.session, raw: r.raw, audio: r.audio?.mix, ...(r.unfinished?.length ? { unfinished: r.unfinished } : {}), ...(r.decisions?.length ? { decisions: r.decisions } : {}), next: 'pma coverage (chỗ chưa nghe rõ → pma recheck) → pma read → viết SUMMARY.md + tasks.json → pma summary / pma tasks' });
+    }
     case 'recheck': {
       const target = positional[0]?.replace(/^#/, ''); const sourceId = target ? Number(target) : undefined;
       if (target !== undefined && !Number.isInteger(sourceId)) throw new Error('pma recheck <#id> | --from HH:MM:SS --to HH:MM:SS');
@@ -686,17 +759,22 @@ async function main() {
     case 'note': return out(await call('note', { ...session, key: flags.key || 'note-' + Date.now(), revision: Number(flags.revision || 1), kind: flags.kind || 'observation', text: flags.text, sourceIds: list(flags.sources) }));
     case 'summary': {
       const markdown = contentOf(flags.file, 'SUMMARY'); const sourceIds = sourcesOf(flags, 'SUMMARY');
-      return saved('SUMMARY', await attach('summary', { ...session, markdown, sourceIds, ...draftFlags(flags) }), { chars: markdown.length, sourceIds });
+      const r = await attach('summary', { ...session, markdown, sourceIds, ...draftFlags(flags) });
+      await usageOf('summary', r, flags, { chars: markdown.length });
+      return saved('SUMMARY', r, { chars: markdown.length, sourceIds });
     }
     case 'minutes': {
       const markdown = contentOf(flags.file, 'BIÊN BẢN');
-      return saved('BIÊN BẢN', await attach('minutes', { ...session, markdown, ...draftFlags(flags) }), { chars: markdown.length });
+      const r = await attach('minutes', { ...session, markdown, ...draftFlags(flags) });
+      await usageOf('minutes', r, flags, { chars: markdown.length });
+      return saved('BIÊN BẢN', r, { chars: markdown.length });
     }
     case 'tasks': {
       const tasks = jsonOf(flags.file, 'TASKS');
       if (!Array.isArray(tasks)) throw new Error('TASKS_NOT_A_LIST: tasks.json phải là danh sách [{"task","owner?","due?","sourceIds":[…]}]. Chưa lưu gì');
       const sourceIds = tasks.flatMap((t: any) => Array.isArray(t?.sourceIds) ? t.sourceIds.filter(Number.isInteger) : []);
       const r = await attach('tasks', { ...session, tasks, ...draftFlags(flags) });
+      await usageOf('tasks', r, flags, { count: tasks.length });
       return saved(`TASKS (${tasks.length} việc)`, r, { chars: JSON.stringify(tasks).length, sourceIds });
     }
     case 'raw': return out(await call('raw', session));
@@ -712,6 +790,22 @@ async function main() {
       if (!status.session || status.session.ended) await call('prepare', { title: flags.title || 'Phát lại: ' + positional[0], agenda: agenda(flags), languages: languagesOf(flags), warm: false });
       await call('replay', { file: positional[0], speed: Number(flags.speed || 1) });
       return out({ replaying: positional[0], next: 'Monitor "pma follow"; khi báo phát lại đã hết: pma stop' });
+    }
+    case 'profile': {
+      const action = positional[0] || 'list';
+      const name = positional.slice(1).join(' ');
+      if (action === 'list') { const all = loadProfiles(dataDir); return out({ defaults: effective(), profiles: all, line: all.length ? all.map(p => `${p.name}: khớp ${(p.match ?? []).join(', ') || '(chưa có từ khớp)'}`).join('\n') : 'chưa có hồ sơ nào: mọi buổi dùng mặc định của chủ máy' }); }
+      if (action === 'show') { const p = loadProfiles(dataDir).find(x => x.name.toLowerCase() === name.toLowerCase()); if (!p) { out({ error: `PROFILE_UNKNOWN: không có hồ sơ "${name}"` }); process.exitCode = 1; return; } return out({ profile: p, line: profileLine(effective(p)) }); }
+      if (action === 'set') { const p = setProfile(dataDir, name, flags); return out({ saved: true, profile: p, line: 'ĐÃ LƯU ' + profileLine(effective(p)) }); }
+      if (action === 'remove') return out(removeProfile(dataDir, name));
+      throw new Error('pma profile [list | show <tên> | set <tên> … | remove <tên>]');
+    }
+    case 'usage': {
+      const month = flags.month && flags.month !== 'true' ? flags.month : new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 7);
+      if (!/^\d{4}-\d{2}$/.test(month)) throw new Error('pma usage [--month YYYY-MM] [--json]');
+      const report = usageReport(readUsage(dataDir), month);
+      if (flags.json === 'true') return out(report);
+      return console.log(usageText(report));
     }
     case 'shutdown': return out(await call('shutdown'));
     default: console.log(USAGE); if (command && command !== 'help') process.exitCode = 1;

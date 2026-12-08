@@ -121,6 +121,35 @@ test('a covered or blank presentation area is MAN HINH AN once, no frame, then v
   assert.match(blank[2].reason, /blank/);
 });
 
+// 0.13.17: black frames with a small overlay (presenter name chip) are not flat, yet they are not content either.
+const darkChip = (v = 0) => flat(v).map((x, i) => (i < 20 ? 230 : x)); // black with a chip: 20 of 576 cells lit
+
+test('dark signature: black with a small chip is dark, a slide or a dark-theme slide with text is not', T, () => {
+  const r = ps('[pscustomobject]@{ chip = (Test-SigDark $d.chip); black = (Test-SigDark $d.black); slide = (Test-SigDark $d.slide); grey = (Test-SigDark $d.grey); chipFlat = (Test-SigFlat $d.chip); none = (Test-SigDark $null) } | ConvertTo-Json -Compress',
+    { chip: darkChip(), black: flat(0), slide: slide(1), grey: flat(60), });
+  assert.deepEqual(r, { chip: true, black: true, slide: false, grey: false, chipFlat: false, none: false });
+});
+
+test('first dark frame after share_start gives no frame; dark then content gives exactly one frame (the content)', T, () => {
+  const p = (sig, by = 'Quan') => ({ presenting: true, by, sig });
+  assert.deepEqual(types(run([p(darkChip())])), ['share_start']);
+  assert.deepEqual(types(run([p(darkChip()), p(slide(1)), p(slide(1))])), ['share_start', 'frame', '']);
+  // after a presenter change the first frame is dark again
+  assert.deepEqual(types(run([p(slide(1), 'An'), p(darkChip(), 'Binh'), p(slide(2), 'Binh')])), ['share_start,frame', 'share_stop,share_start', 'frame']);
+});
+
+test('a long dark run is MAN HINH AN once with the dark reason, then visible and a frame', T, () => {
+  const p = (sig) => ({ presenting: true, by: 'Quan', sig });
+  const out = run([p(darkChip()), p(darkChip()), p(darkChip()), p(darkChip()), p(darkChip()), p(slide(3))]);
+  assert.deepEqual(types(out), ['share_start', '', 'screen_hidden', '', '', 'screen_visible,frame']);
+  assert.match(out[2].reason, /dark/);
+});
+
+test('own share: a dark capture is skipped like a flat one', T, () => {
+  const mine = (sig) => ({ presenting: true, self: true, sig });
+  assert.deepEqual(types(run([mine(darkChip()), mine(darkChip()), mine(slide(1))])), ['share_start', '', 'frame']);
+});
+
 test('one flat tick (a slide transition) is not MAN HINH AN', T, () => {
   const p = (sig) => ({ presenting: true, by: 'Quan', sig });
   assert.deepEqual(types(run([p(slide(1)), p(flat(0)), p(other)])), ['share_start,frame', '', 'frame']);

@@ -68,3 +68,18 @@ test('join script: an open tab is found by name or, for a calendar-titled tab, b
   assert.match(script, /\$front -eq 'titled' -and \(Test-MeetUrl \(Get-PageUrl \$root\) \$code\)/);
   assert.match(script, /if \(Test-MeetUrl \(Get-PageUrl \$c\.root\) \$code\)/);
 });
+test('join script: captions step - report only when on or out of tries, press only when the page offers it, wait otherwise (0.13.17)', { skip: !hasPowerShell && 'needs Windows PowerShell' }, () => {
+  const script = join(process.cwd(), 'tools', 'meet_join.ps1').replace(/'/g, "''");
+  const body = [
+    'Get-CaptionStep $true 0 $false $false 0',
+    'Get-CaptionStep $false 6 $true $false 0',
+    'Get-CaptionStep $false 3 $true $true 0',
+    'Get-CaptionStep $false 3 $false $true 0',
+    'Get-CaptionStep $false 5 $false $false 2',
+    'Get-CaptionStep $false 5 $false $false 8',
+  ].map(c => `"$(${c})"`).join('; ');
+  const r = spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', `[Console]::OutputEncoding=[Text.Encoding]::UTF8; . '${script}' -Library; ${body}`], { encoding: 'utf8', timeout: 60000 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.stdout.trim().split(/\r?\n/), ['done', 'done', 'press', 'menu', 'wait', 'done']);
+  assert.match(readFileSync('tools/meet_join.ps1', 'utf8'), /Start-Sleep -Milliseconds 1500/);
+});

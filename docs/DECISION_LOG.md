@@ -220,6 +220,18 @@ Căn cứ: họp thật 30/11, chủ máy trình bày từ chính máy đang the
 - Nghiệm thu: buổi họp thật kế tiếp mà chủ máy tự trình bày có ảnh trong `screen/frames/` của buổi đó.
 - Mốc "`pma stop` tự ghi nhật ký" trong kế hoạch triển khai chuyển sang bản sau 0.13.15.
 
+## Mặc định mỗi buổi, hồ sơ họp, nhật ký sử dụng (08/12/2026, bản 0.13.17)
+
+Căn cứ: sau họp thật 08/12 chủ dự án chọn trong danh sách chức năng: vào họp (tự vào Meet, canh màn hình tự bật, cửa sổ Meet chống đen — "chọn hướng theo dõi được mà không báo che", ghi micro Tôi); trong họp (Claude Doc trực tiếp, lô 20 giây, "chỉ giữ module dịch Lào như thường lệ, không bật thêm Thái", "ghi nhớ thói quen của từng chỗ … bật hoặc tắt các chức năng không dùng"); sau họp (tách việc của chủ máy, ghi sổ chờ lên app, báo người giao việc, nháp gửi nhóm; "ghi sổ là ghi ứng dụng đang có nhật ký sử dụng" theo quy định báo cáo trợ lý AI); "Xanh thì làm luôn" cho gộp, cài, push đợt này.
+
+- OWNER_LOCKED: các mặc định trên cho mọi buổi; hồ sơ họp đổi được từng mục cho từng loại họp; cờ của `start` thắng hồ sơ.
+- OWNER_LOCKED: chống đen bằng cách để Chrome không coi cửa sổ bị che là ẩn (cờ `CalculateNativeWinOcclusion`), không chỉ báo "bị che".
+- Thiết kế (agent): cờ chỉ có hiệu lực khi trình duyệt khởi động, mà Chrome của chủ máy luôn đang chạy, nên công cụ tạo lối tắt riêng "Chrome - hop PMA" có cờ và sửa lối tắt Chrome của người dùng (có bản lưu, `--undo`); chủ máy tự mở lại Chrome từ lối tắt đó lúc tiện và ghim nó. Chrome ghim từ cửa sổ không có lối tắt để sửa (máy thật 08/12). Không chọn: đóng/mở lại Chrome hộ (mất việc đang dở), một hồ sơ Chrome riêng (phải đăng nhập lại), đổi registry mở link.
+- Thiết kế (agent): nhật ký sử dụng chỉ số đếm, trong thư mục dữ liệu; không nội dung họp, không danh sách người dự. Tên chủ máy có vì quy định cần "ai đang dùng".
+- Thiết kế (agent): ảnh tối được coi như vùng trống (không lưu), vì ảnh đầu mỗi lượt chia sẻ luôn đen và ảnh đen làm phiên báo sai "màn hình đen".
+- Bỏ tiếng Thái khỏi mặc định: lời Tai chỉ còn được đọc bằng mô hình Lào (một lần giải mã thay vì hai). Họp có tiếng Thái thì `--languages vi,lo,th` hoặc hồ sơ.
+- Nghiệm thu: buổi họp thật kế tiếp, `start` in `HỒ SƠ HỌP`, canh màn hình tự chạy, không có ảnh đen trong `screen/frames/`; sau khi Chrome mở lại từ lối tắt đã sửa, `meet join` báo Chrome đang chạy với cờ chống đen và ảnh share có cả khi cửa sổ Meet bị che; `pma usage` có buổi đó.
+
 ## Nghe tới khi kết thúc hoặc họp im lặng; phòng Meet tạo từ lịch (01/12/2026, bản 0.13.16)
 
 Căn cứ: họp thật 01/12. `pma meet join` không vào được phòng có tên theo lịch, phần canh màn hình báo dồn mỗi 2 giây khi tab Meet bị che, và phiên phải bật lại theo dõi sau mỗi 30 phút. Chủ dự án giao sửa ngay sau họp, dặn "nghe đến khi nhận lệnh kết thúc hoặc họp im lặng" và "họp im lặng -> chỉ khi cuộc họp thật sự bắt đầu".

@@ -129,6 +129,18 @@ function Get-SigStats($sig) {
   return @{ mean = [double]$m; sd = [math]::Sqrt($v / $sig.Length) }
 }
 function Test-SigFlat($sig, [double]$maxSd = 3) { return (Get-SigStats $sig).sd -lt $maxSd }
+# Dark = black with at most a small overlay. Real meetings (0.13.17): the first frame after every share_start and after a presenter
+# change is black with the presenter's name chip on it, and Chrome paints black while its window is covered. The chip makes the
+# signature not flat (sd > 3), so flat alone let those frames through as 'frame' with diff 255. Thresholds: mean < 20 (a chip of
+# about 5% of the cells at full white adds about 13 to the mean of a black picture; a real slide, even a dark-theme one, is above
+# 20 once its text and logo are counted) AND at least 90% of the cells < 25 (the chip, or a few bright cells, may use up to 10%;
+# a dark slide with body text has far more lit cells than that).
+function Test-SigDark($sig, [double]$maxMean = 20, [int]$cellMax = 25, [double]$minShare = 0.9) {
+  if (-not $sig -or -not $sig.Length) { return $false }
+  if ((Get-SigStats $sig).mean -ge $maxMean) { return $false }
+  $low = 0; foreach ($b in $sig) { if ($b -lt $cellMax) { $low++ } }
+  return ($low / $sig.Length) -ge $minShare
+}
 function Get-SigDiff($a, $b) {
   if (-not $a -or -not $b -or $a.Length -ne $b.Length) { return 255 }
   $t = 0L; for ($i = 0; $i -lt $a.Length; $i++) { $t += [math]::Abs([int]$a[$i] - [int]$b[$i]) }
@@ -177,17 +189,18 @@ function Step-MeetState($state, $obs, [int]$frameDiff = 12, [int]$hiddenTicks = 
   if ($s.share -and $s.self -and $obs.sig) {
     # Own share (0.13.15): the signature is of this machine's own screen (Select-OwnShareSource), not of Meet's placeholder. A frame
     # when it changes; never a hidden verdict (a flat capture is a blank or locked screen, not a covered presentation).
-    if (-not (Test-SigFlat $obs.sig)) {
+    if (-not (Test-SigFlat $obs.sig) -and -not (Test-SigDark $obs.sig)) {
       $d = Get-SigDiff $obs.sig $s.sig
       if ($d -ge $frameDiff) { [void]$events.Add(@{ type = 'frame'; by = $s.by; self = $true; diff = $d; source = $obs.source }); $s.sig = $obs.sig }
     }
   }
   if ($s.share -and -not $s.self -and $obs.sig) {
-    if (Test-SigFlat $obs.sig) {
+    $isFlat = Test-SigFlat $obs.sig
+    if ($isFlat -or (Test-SigDark $obs.sig)) {
       $s.flat++
       if ($s.flat -ge $hiddenTicks -and -not $s.hidden) {
         $s.hidden = $true
-        $why = if ($obs.panel) { 'side panel open over the presentation' } else { 'presentation area is blank' }
+        $why = if ($obs.panel) { 'side panel open over the presentation' } elseif ($isFlat) { 'presentation area is blank' } else { 'presentation area is dark (still loading, or the Meet window is covered)' }
         [void]$events.Add(@{ type = 'screen_hidden'; by = $s.by; reason = $why; panel = [bool]$obs.panel })
       }
     } else {
