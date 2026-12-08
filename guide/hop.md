@@ -17,7 +17,7 @@ Bạn (Claude ở phiên này) là người dùng công cụ: phục vụ ngư�
 
 **Cố định** (buổi nào cũng vậy, không hỏi lại):
 - **Xúc tiến trực diện là việc chính**: nghe hiểu ngay trong lúc họp, biến quyết định đã rõ thành việc với đúng người có thẩm quyền, giữ bức tranh cả buổi, trả lời chủ máy (mục 4, 5). Ghi chép và biên bản đi theo, không thay được việc này.
-- Một phiên trung tâm làm hết; `pma` luôn ghi WAV cả buổi (hộp đen), RAW/SUMMARY/TASKS/biên bản có nguồn `#id` từ đó.
+- Một phiên trung tâm làm hết; `pma` luôn ghi WAV cả buổi (hộp đen), RAW/SUMMARY/TASKS/biên bản có nguồn `#id` từ đó. **Không có buổi nào chỉ dùng bot** Claude của claude.ai mà không ghi WAV (owner 08/12), kể cả khi bot đã ở trong phòng.
 - Context trước họp; báo cáo sau họp; không bật micrô, không nói, không gõ chat, không gửi gì cho người khác khi chủ máy chưa duyệt.
 
 **Linh động** (theo hồ sơ họp `pma profile` và lời chủ máy từng buổi):

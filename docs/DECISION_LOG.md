@@ -226,6 +226,7 @@ Căn cứ: 08/12 chủ dự án hỏi một phiên điều phối "tại sao b�
 
 - OWNER_LOCKED: "MCP họp", "MCP cho họp Zoom", "repo họp", "PMA", `/hop` là một thứ: Claude ở phiên trung tâm dùng `pma`. Chữ "MCP" là tên cũ (mặt MCP đã bỏ, OWN-035).
 - OWNER_LOCKED: xúc tiến trực diện trong lúc nghe họp là việc chính và cố định; ghi chép, biên bản đi theo.
+- OWNER_LOCKED: ghi WAV là phần cố định của mọi buổi; không có buổi chỉ dùng bot meetings mà không ghi WAV (chủ dự án duyệt đề xuất này qua phiên điều phối: "theo đề xuất nhé").
 - Thiết kế (agent): phần cố định là xúc tiến trực diện, một phiên trung tâm, WAV cả buổi do `pma` ghi, context trước và báo cáo sau, không nói thay chủ. Phần linh động là cấu hình theo hồ sơ họp và các nguồn nghe thêm: phụ đề Meet, ảnh màn hình, connector meetings khi chủ máy đã gửi bot vào phòng. Nguồn nghe thêm là tai phụ của chính phiên trung tâm, không phải công cụ thay `pma`. Ghi ở mục "Bản thể" của `guide/hop.md`.
 - Nghiệm thu: lần tới chủ máy nói "dùng MCP cho họp", phiên chạy `/hop` theo `pma guide`, không hỏi chọn "MCP hay PMA".
 
